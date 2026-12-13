@@ -1,27 +1,46 @@
-import React from 'react';
+import React, { useState } from 'react';
+import brandLogoImg from '../assets/images/bolkhata_brand_logo_1797151824532.jpg';
 
 export const BolKhataLogo: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
   return (
     <div className="flex items-center gap-2.5 shrink-0 select-none">
-      <svg
-        width="32"
-        height="32"
-        viewBox="0 0 32 32"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <rect width="32" height="32" rx="8" fill="#14243A" />
-        <path
-          d="M9 21V11C9 9.89543 9.89543 9 11 9H17.5C19.433 9 21 10.567 21 12.5C21 13.784 20.308 14.906 19.276 15.515C20.605 16.055 21.5 17.358 21.5 18.875C21.5 20.877 19.877 22.5 17.875 22.5H10.5C9.67157 22.5 9 21.8284 9 21Z"
-          stroke="#FFFFFF"
-          strokeWidth="2"
-          strokeLinejoin="round"
+      {!imgFailed ? (
+        <img
+          src={brandLogoImg}
+          alt="BolKhata Logo"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[#E2E8F0]"
         />
-        <path d="M24 12.5V19.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
-        <path d="M27 14.5V17.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
+      ) : (
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+          className="shrink-0"
+        >
+          <rect width="32" height="32" rx="8" fill="#14243A" />
+          <path
+            d="M8.5 9.5L16 7.5V23.5H10C9.17 23.5 8.5 22.83 8.5 22V9.5Z"
+            stroke="#FFFFFF"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M10.5 11.5H15C16.9 11.5 18 12.6 18 14.2C18 15.2 17.4 16 16.5 16.4C17.6 16.8 18.3 17.7 18.3 18.9C18.3 20.6 17 21.8 15 21.8H10.5V11.5Z"
+            stroke="#FFFFFF"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <rect x="20.8" y="10" width="2.4" height="13.5" rx="0.8" fill="#10B981" />
+          <rect x="24.6" y="13.5" width="2.4" height="10" rx="0.8" fill="#10B981" />
+        </svg>
+      )}
       {!compact && (
         <span className="font-display text-lg font-bold tracking-tight text-[#14243A] whitespace-nowrap">
           BolKhata

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Bar,
   BarChart,
@@ -10,9 +11,11 @@ import {
 } from 'recharts';
 import {
   ArrowDownLeft,
+  ArrowUp,
   ArrowUpRight,
   BookOpen,
   CreditCard,
+  PhoneCall,
   Plus,
   Receipt,
   RefreshCw,
@@ -26,7 +29,7 @@ import { authFetch } from '../lib/firebase';
 import { formatMoney, t, type AppLanguage } from '../lib/i18n';
 import type { OfflineQueueItem } from '../lib/offline-queue';
 import type { BusinessSnapshot, NavSection } from '../types/bolkhata';
-import { AiVoiceAssistant } from './AiVoiceAssistant';
+import { BolKhataAiAvatar } from './BolKhataAiAvatar';
 
 interface DashboardModuleProps {
   snapshot: BusinessSnapshot;
@@ -36,6 +39,8 @@ interface DashboardModuleProps {
   onRefresh: () => Promise<void>;
   onNavigate: (sec: NavSection) => void;
   onOpenUpgrade: () => void;
+  onOpenVoiceCall: () => void;
+  onLaunchAiChat: (prompt?: string) => void;
 }
 
 export const DashboardModule: React.FC<DashboardModuleProps> = ({
@@ -46,10 +51,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   onRefresh,
   onNavigate,
   onOpenUpgrade,
+  onOpenVoiceCall,
+  onLaunchAiChat,
 }) => {
   const cur = snapshot.business.currency;
   const bal = snapshot.accountBalances;
+  const prefersReducedMotion = useReducedMotion();
 
+  const [quickPrompt, setQuickPrompt] = useState('');
   const [txSearch, setTxSearch] = useState('');
   const [txFilter, setTxFilter] = useState<'all' | 'sales' | 'expenses' | 'payments'>('all');
   const [reversingId, setReversingId] = useState<string | null>(null);
@@ -61,6 +70,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   const salesRevenueMinor = bal.sales_revenue ?? 0;
   const expensesMinor = (bal.operating_expenses ?? 0) + (bal.purchases_cogs ?? 0);
   const netProfitMinor = salesRevenueMinor - expensesMinor;
+  const totalVolumeMinor = Math.max(1, salesRevenueMinor + expensesMinor);
+  const revenueSharePct = Math.round((salesRevenueMinor / totalVolumeMinor) * 100);
 
   const chartData = useMemo(() => {
     const byDate = new Map<string, { date: string; sales: number; expenses: number }>();
@@ -141,13 +152,43 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
       )}
 
-      {/* Prominent AI Voice Assistant Bar */}
-      <AiVoiceAssistant
-        snapshot={snapshot}
-        onSuccessRefresh={onRefresh}
-        onQuotaBlocked={onOpenUpgrade}
-        onNavigate={onNavigate}
-      />
+      {/* Clean 1-Row AI Workspace Launcher (Separates AI Chat & Live Voice Call) */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onLaunchAiChat(quickPrompt.trim() || undefined);
+          setQuickPrompt('');
+        }}
+        className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-3"
+      >
+        <div className="flex-1 flex items-center gap-2.5 bg-[#F8FAFC] border border-[#E2E8F0] focus-within:border-[#14243A] rounded-xl px-3 py-1.5">
+          <BolKhataAiAvatar size="xs" />
+          <input
+            type="text"
+            value={quickPrompt}
+            onChange={(e) => setQuickPrompt(e.target.value)}
+            aria-label="Quick command for AI Chat"
+            placeholder='Ask AI Chat: "Ram le 500 ko saman lagyo, 200 tiryo" or "Create VAT bill for Sita"'
+            className="w-full bg-transparent text-xs sm:text-sm text-[#172033] placeholder:text-slate-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#14243A] hover:bg-[#1E3352] text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer whitespace-nowrap"
+          >
+            <span>AI Chat</span>
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenVoiceCall}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#10B981] hover:bg-[#0EA572] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <PhoneCall className="w-4 h-4" />
+          <span>Start Voice Call</span>
+        </button>
+      </form>
 
       {/* Quick Action Bar */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -220,10 +261,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             accent: netProfitMinor >= 0 ? 'text-[#10B981]' : 'text-red-600',
             onClick: () => onNavigate('reports'),
           },
-        ].map((kpi) => (
-          <button
+        ].map((kpi, idx) => (
+          <motion.button
             key={kpi.label}
             type="button"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: idx * 0.035, ease: [0.16, 1, 0.3, 1] }}
+            whileHover={prefersReducedMotion ? undefined : { y: -2 }}
             onClick={kpi.onClick}
             className="bg-white border border-[#E2E8F0] hover:border-slate-300 rounded-xl p-5 text-left transition-colors cursor-pointer"
           >
@@ -232,7 +277,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               {kpi.value}
             </div>
             <div className="text-xs text-slate-500 mt-1.5">{kpi.sub}</div>
-          </button>
+          </motion.button>
         ))}
       </div>
 
@@ -285,8 +330,22 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="sales" name="Sales" fill="#10B981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="expenses" name="Expenses" fill="#14243A" radius={[4, 4, 0, 0]} />
+                  <Bar
+                    dataKey="sales"
+                    name="Sales"
+                    fill="#10B981"
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={550}
+                  />
+                  <Bar
+                    dataKey="expenses"
+                    name="Expenses"
+                    fill="#14243A"
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={550}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -299,8 +358,36 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               Operational Watchlist
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Low stock & top customer receivables
+              Revenue-to-expense ratio, stock &amp; credit due
             </p>
+
+            {/* Graphical Revenue vs Expense Health Meter */}
+            <div className="mt-4 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-slate-600">Sales vs Expense Ratio</span>
+                <span className="font-mono-tabular font-semibold text-[#14243A]">
+                  {revenueSharePct}% / {100 - revenueSharePct}%
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-[#14243A]/15 overflow-hidden flex">
+                <motion.div
+                  className="h-full bg-[#10B981]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${revenueSharePct}%` }}
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                />
+                <motion.div
+                  className="h-full bg-[#14243A]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${100 - revenueSharePct}%` }}
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span className="text-[#10B981] font-medium">Revenue</span>
+                <span className="text-[#14243A] font-medium">Outflow</span>
+              </div>
+            </div>
 
             <div className="mt-4 space-y-3">
               {lowStockItems.length > 0 ? (
@@ -361,16 +448,23 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 p-1 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg relative">
               {(['all', 'sales', 'expenses', 'payments'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setTxFilter(f)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md capitalize cursor-pointer ${
-                    txFilter === f ? 'bg-[#14243A] text-white' : 'text-slate-600 hover:text-[#14243A]'
+                  className={`relative z-10 px-2.5 py-1 text-xs font-medium rounded-md capitalize cursor-pointer transition-colors ${
+                    txFilter === f ? 'text-white' : 'text-slate-600 hover:text-[#14243A]'
                   }`}
                 >
+                  {txFilter === f && (
+                    <motion.span
+                      layoutId="dashboard-tx-tab"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-[#14243A] rounded-md -z-10"
+                    />
+                  )}
                   {f}
                 </button>
               ))}

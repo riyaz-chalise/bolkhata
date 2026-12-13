@@ -3,6 +3,10 @@ import { Check, Download, PhoneCall, MessageSquare, Building, Trash2 } from 'luc
 import { authFetch, logOut } from '../lib/firebase';
 import type { AppLanguage } from '../lib/i18n';
 import type { BusinessSnapshot } from '../types/bolkhata';
+import brandLogoImg from '../assets/images/bolkhata_brand_logo_1797151824532.jpg';
+import aiAvatarImg from '../assets/images/bolkhata_ai_avatar_1797151697405.jpg';
+import { BolKhataLogo } from './BolKhataLogo';
+import { BolKhataAiAvatar } from './BolKhataAiAvatar';
 
 interface Props {
   snapshot: BusinessSnapshot;
@@ -417,6 +421,65 @@ export const SubscriptionAndSettingsModule: React.FC<Props> = ({
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Account</span>
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Unified Brand Logo & Separate AI Avatar Kit */}
+      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+        <div>
+          <h3 className="font-display text-base font-bold text-[#14243A]">
+            Brand Identity &amp; AI Avatar Assets
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            One unified BolKhata brand logo used everywhere across web, favicon, and VAT invoices,
+            paired with a dedicated AI assistant avatar.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <BolKhataLogo />
+              <div className="text-xs text-slate-500">Official BolKhata Brand Logo</div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={brandLogoImg}
+                download="bolkhata-logo.jpg"
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#14243A] hover:bg-[#1E3352] text-white text-xs font-semibold rounded-lg"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Image</span>
+              </a>
+              <a
+                href="/bolkhata-logo.svg"
+                download="bolkhata-logo.svg"
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#E2E8F0] bg-white hover:border-[#14243A] text-[#14243A] text-xs font-semibold rounded-lg"
+              >
+                <span>SVG</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <BolKhataAiAvatar size="md" />
+              <div>
+                <div className="text-xs font-display font-bold text-[#14243A]">
+                  BolKhata AI Avatar
+                </div>
+                <div className="text-xs text-slate-500">Used in AI Chat &amp; Voice Call</div>
+              </div>
+            </div>
+            <a
+              href={aiAvatarImg}
+              download="bolkhata-ai-avatar.jpg"
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-[#E2E8F0] bg-white hover:border-[#14243A] text-[#14243A] text-xs font-semibold rounded-lg shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Avatar</span>
+            </a>
           </div>
         </div>
       </div>

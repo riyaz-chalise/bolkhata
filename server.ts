@@ -79,8 +79,16 @@ app.use((req, res, next) => {
   if (origin) {
     const cleanOrigin = origin.replace(/\/+$/, '');
     const isCloudflareOrigin = /^https:\/\/[a-z0-9-]+\.(pages|workers)\.dev$/i.test(cleanOrigin);
+    const isFirebaseHostingOrigin = /^https:\/\/[a-z0-9-]+\.(web\.app|firebaseapp\.com)$/i.test(
+      cleanOrigin,
+    );
     const isLocalDev = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
-    if (ALLOWED_ORIGINS.has(cleanOrigin) || isCloudflareOrigin || isLocalDev) {
+    if (
+      ALLOWED_ORIGINS.has(cleanOrigin) ||
+      isCloudflareOrigin ||
+      isFirebaseHostingOrigin ||
+      isLocalDev
+    ) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');

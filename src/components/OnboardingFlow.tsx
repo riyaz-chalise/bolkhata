@@ -323,7 +323,7 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                   Interactive Accounting Preview
                 </div>
               </div>
-              <div className="flex items-center gap-1 p-1 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
+              <div className="flex items-center gap-1 p-1 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg relative">
                 {DEMO_SCENARIOS.map((sc, idx) => (
                   <button
                     key={sc.id}
@@ -332,12 +332,19 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                       setScenarioIdx(idx);
                       setStage(0);
                     }}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`relative z-10 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       scenarioIdx === idx
-                        ? 'bg-[#14243A] text-white'
+                        ? 'text-white'
                         : 'text-slate-600 hover:text-[#14243A]'
                     }`}
                   >
+                    {scenarioIdx === idx && (
+                      <motion.span
+                        layoutId="hero-scenario-tab"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 bg-[#14243A] rounded-md -z-10"
+                      />
+                    )}
                     {sc.label}
                   </button>
                 ))}
@@ -398,19 +405,32 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                 { step: '01. Speech & Intent', val: current.intent },
                 { step: '02. Entity Match', val: current.customer },
                 { step: '03. Owner Approval', val: 'Balanced Double-Entry' },
-              ].map((item, idx) => (
-                <div
-                  key={item.step}
-                  className={`p-3 rounded-lg border transition-colors ${
-                    stage >= idx
-                      ? 'border-[#10B981]/60 bg-[#10B981]/5'
-                      : 'border-[#E2E8F0] bg-[#F8FAFC]'
-                  }`}
-                >
-                  <div className="font-medium text-slate-500">{item.step}</div>
-                  <div className="font-semibold text-[#14243A] mt-1 truncate">{item.val}</div>
-                </div>
-              ))}
+              ].map((item, idx) => {
+                const active = stage === idx;
+                const completed = stage > idx;
+                return (
+                  <motion.div
+                    key={item.step}
+                    animate={
+                      prefersReducedMotion
+                        ? undefined
+                        : { y: active ? -2 : 0, opacity: stage >= idx ? 1 : 0.72 }
+                    }
+                    transition={{ duration: 0.2 }}
+                    className={`p-3 rounded-lg border transition-colors ${
+                      active || completed
+                        ? 'border-[#10B981]/70 bg-[#10B981]/5'
+                        : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                    }`}
+                  >
+                    <div className="font-medium text-slate-500 flex items-center justify-between gap-1">
+                      <span>{item.step}</span>
+                      {completed && <Check className="w-3 h-3 text-[#10B981] shrink-0" />}
+                    </div>
+                    <div className="font-semibold text-[#14243A] mt-1 truncate">{item.val}</div>
+                  </motion.div>
+                );
+              })}
             </div>
 
             <div id="accounting" className="border border-[#E2E8F0] rounded-lg overflow-hidden">
@@ -430,8 +450,14 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
-                  {current.lines.map((line) => (
-                    <tr key={line.account} className="bg-white">
+                  {current.lines.map((line, lineIdx) => (
+                    <motion.tr
+                      key={`${current.id}-${line.account}`}
+                      initial={prefersReducedMotion ? false : { opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.22, delay: lineIdx * 0.05 }}
+                      className="bg-white"
+                    >
                       <td className="px-4 py-2.5 font-medium text-[#172033]">{line.account}</td>
                       <td className="px-4 py-2.5 text-right font-mono-tabular text-[#172033]">
                         {line.debit}
@@ -439,12 +465,125 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                       <td className="px-4 py-2.5 text-right font-mono-tabular text-[#172033]">
                         {line.credit}
                       </td>
-                    </tr>
+                    </motion.tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </motion.div>
+        </section>
+
+        {/* Animated Architecture Flow Graphic */}
+        <section className="border-t border-[#E2E8F0] bg-[#14243A] text-white py-10 px-6 overflow-hidden">
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-5 space-y-2">
+              <div className="text-xs font-medium text-[#10B981]">
+                Zero-Silent-Edit Pipeline
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white text-balance">
+                From Spoken Voice to Balanced Double-Entry Ledger
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Every voice call, chat prompt, or receipt photo passes through strict entity
+                matching and owner confirmation before writing immutable PostgreSQL ledger rows.
+              </p>
+            </div>
+
+            <div className="lg:col-span-7">
+              <svg
+                viewBox="0 0 680 130"
+                className="w-full h-auto"
+                role="img"
+                aria-label="BolKhata animated voice to double-entry pipeline diagram"
+              >
+                <defs>
+                  <linearGradient id="bkLineGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#10B981" stopOpacity="0.35" />
+                    <stop offset="50%" stopColor="#10B981" stopOpacity="1" />
+                    <stop offset="100%" stopColor="#10B981" stopOpacity="0.35" />
+                  </linearGradient>
+                </defs>
+
+                {/* Base Connector Track */}
+                <line
+                  x1="75"
+                  y1="52"
+                  x2="605"
+                  y2="52"
+                  stroke="#334155"
+                  strokeWidth="2.5"
+                  strokeDasharray="6 6"
+                />
+
+                {/* Animated Signal Line */}
+                {!prefersReducedMotion && (
+                  <motion.line
+                    x1="75"
+                    y1="52"
+                    x2="605"
+                    y2="52"
+                    stroke="url(#bkLineGrad)"
+                    strokeWidth="3"
+                    strokeDasharray="48 480"
+                    animate={{ strokeDashoffset: [0, -528] }}
+                    transition={{ repeat: Infinity, duration: 2.8, ease: 'linear' }}
+                  />
+                )}
+
+                {[
+                  { x: 75, num: '01', title: 'Voice / Chat', sub: 'Nepali & English', active: stage === 0 },
+                  { x: 250, num: '02', title: 'Entity Match', sub: 'Customer & Item', active: stage === 1 },
+                  { x: 425, num: '03', title: 'Owner Review', sub: 'Confirm Preview', active: stage === 2 },
+                  { x: 605, num: '04', title: 'Double-Entry', sub: 'Audit Balanced', active: stage === 2 },
+                ].map((node) => (
+                  <g key={node.num} transform={`translate(${node.x}, 52)`}>
+                    <rect
+                      x="-58"
+                      y="-30"
+                      width="116"
+                      height="60"
+                      rx="12"
+                      fill={node.active ? '#1E3352' : '#0F1C2E'}
+                      stroke={node.active ? '#10B981' : '#334155'}
+                      strokeWidth={node.active ? '2' : '1.2'}
+                    />
+                    <text
+                      x="0"
+                      y="-8"
+                      textAnchor="middle"
+                      fill="#10B981"
+                      fontSize="10"
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {node.num}
+                    </text>
+                    <text
+                      x="0"
+                      y="9"
+                      textAnchor="middle"
+                      fill="#FFFFFF"
+                      fontSize="12"
+                      fontWeight="700"
+                      fontFamily="Plus Jakarta Sans, sans-serif"
+                    >
+                      {node.title}
+                    </text>
+                    <text
+                      x="0"
+                      y="23"
+                      textAnchor="middle"
+                      fill="#94A3B8"
+                      fontSize="9.5"
+                      fontFamily="DM Sans, sans-serif"
+                    >
+                      {node.sub}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            </div>
+          </div>
         </section>
 
         {/* 4-Column Capability Strip */}
@@ -461,20 +600,26 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {CAPABILITIES.map((cap) => {
+              {CAPABILITIES.map((cap, idx) => {
                 const Icon = cap.icon;
                 return (
-                  <div
+                  <motion.div
                     key={cap.num}
-                    className="border border-[#E2E8F0] rounded-xl p-5 bg-[#F8FAFC]/50 space-y-3"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: idx * 0.05 }}
+                    whileHover={prefersReducedMotion ? undefined : { y: -3 }}
+                    className="border border-[#E2E8F0] rounded-xl p-5 bg-[#F8FAFC]/60 hover:bg-white hover:border-slate-300 transition-colors space-y-3"
                   >
                     <div className="flex items-center justify-between text-xs text-slate-500 font-mono-tabular">
                       <span>{cap.num}</span>
-                      <Icon className="w-4 h-4 text-[#14243A]" />
+                      <div className="w-8 h-8 rounded-lg bg-[#14243A] text-white flex items-center justify-center">
+                        <Icon className="w-4 h-4 text-[#10B981]" />
+                      </div>
                     </div>
                     <h3 className="font-display text-base font-bold text-[#14243A]">{cap.title}</h3>
                     <p className="text-xs text-slate-600 leading-relaxed">{cap.desc}</p>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>

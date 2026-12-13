@@ -3,6 +3,7 @@ import { Download, Minus, Plus, Printer, Search, Users } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { formatMoney } from '../lib/i18n';
 import type { BusinessSnapshot } from '../types/bolkhata';
+import { BolKhataLogo } from './BolKhataLogo';
 
 interface Props {
   section: 'inventory' | 'orders' | 'billing' | 'reports' | 'employees';
@@ -535,13 +536,16 @@ export const OperationsModule: React.FC<Props> = ({ section, snapshot, onRefresh
         {selectedInvoice && (
           <div className="bg-white border border-[#E2E8F0] rounded-xl p-8 max-w-2xl mx-auto">
             <div className="flex items-start justify-between border-b border-[#E2E8F0] pb-6">
-              <div>
-                <h2 className="font-display text-2xl font-bold text-[#14243A]">
-                  {snapshot.business.name}
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Invoice {selectedInvoice.invoiceNumber} · Date {selectedInvoice.issueDate}
-                </p>
+              <div className="space-y-2">
+                <BolKhataLogo />
+                <div>
+                  <h2 className="font-display text-2xl font-bold text-[#14243A]">
+                    {snapshot.business.name}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Invoice {selectedInvoice.invoiceNumber} · Date {selectedInvoice.issueDate}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

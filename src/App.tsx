@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
   BookOpen,
@@ -11,7 +12,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Mic,
+  MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PhoneCall,
   Receipt,
   Settings,
   Shield,
@@ -32,13 +36,30 @@ import {
 import type { BusinessSnapshot, NavSection } from './types/bolkhata';
 import { BolKhataLogo } from './components/BolKhataLogo';
 import { AnimatedOnboardingWizard, AuthLandingScreen } from './components/OnboardingFlow';
-import { DashboardModule } from './components/DashboardModule';
-import { AiVoiceAssistant } from './components/AiVoiceAssistant';
-import { GlobalAiDrawer } from './components/GlobalAiDrawer';
-import { LedgerAndContactsModule } from './components/LedgerAndContactsModule';
-import { OperationsModule } from './components/OperationsModule';
-import { SubscriptionAndSettingsModule } from './components/SubscriptionAndSettingsModule';
-import { AdminPanelModule } from './components/AdminPanelModule';
+import { VoiceCallCopilot } from './components/VoiceCallCopilot';
+
+const DashboardModule = lazy(() =>
+  import('./components/DashboardModule').then((m) => ({ default: m.DashboardModule })),
+);
+const AiTextChatStudio = lazy(() =>
+  import('./components/AiTextChatStudio').then((m) => ({ default: m.AiTextChatStudio })),
+);
+const LedgerAndContactsModule = lazy(() =>
+  import('./components/LedgerAndContactsModule').then((m) => ({
+    default: m.LedgerAndContactsModule,
+  })),
+);
+const OperationsModule = lazy(() =>
+  import('./components/OperationsModule').then((m) => ({ default: m.OperationsModule })),
+);
+const SubscriptionAndSettingsModule = lazy(() =>
+  import('./components/SubscriptionAndSettingsModule').then((m) => ({
+    default: m.SubscriptionAndSettingsModule,
+  })),
+);
+const AdminPanelModule = lazy(() =>
+  import('./components/AdminPanelModule').then((m) => ({ default: m.AdminPanelModule })),
+);
 
 const queryClient = new QueryClient();
 
@@ -66,7 +87,7 @@ interface NavItemDef {
 
 const NAV_ITEMS: NavItemDef[] = [
   { id: 'dashboard', labelKey: 'dashboard', group: 'core', icon: LayoutDashboard },
-  { id: 'ai_assistant', labelKey: 'aiAssistant', group: 'core', icon: Mic },
+  { id: 'ai_assistant', labelKey: 'aiAssistant', group: 'core', icon: MessageSquareText },
   { id: 'khata', labelKey: 'khata', group: 'core', icon: BookOpen },
   { id: 'customers', labelKey: 'customers', group: 'commerce', icon: Users },
   { id: 'suppliers', labelKey: 'suppliers', group: 'commerce', icon: Truck },
@@ -89,7 +110,7 @@ const GROUP_LABELS: Record<'core' | 'commerce' | 'organization', string> = {
 function WorkspaceSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading workspace records">
-      <div className="h-28 bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col justify-center gap-3">
+      <div className="h-28 bg-white border border-[#E2E8F0] rounded-2xl p-6 flex flex-col justify-center gap-3">
         <div className="h-4 w-48 bg-slate-200 rounded animate-pulse" />
         <div className="h-9 w-full bg-slate-100 rounded animate-pulse" />
       </div>
@@ -107,6 +128,7 @@ function WorkspaceSkeleton() {
 }
 
 function BolKhataWorkspace() {
+  const prefersReducedMotion = useReducedMotion();
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -115,8 +137,10 @@ function BolKhataWorkspace() {
   const [activeBusinessId, setActiveBusinessId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [language, setLanguage] = useState<AppLanguage>('en');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [voiceCallOpen, setVoiceCallOpen] = useState(false);
+  const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -314,7 +338,11 @@ function BolKhataWorkspace() {
       ]
     : NAV_ITEMS;
 
-  const renderNavGroups = (onPick?: () => void) => {
+  const renderNavGroups = (
+    compactMode: boolean,
+    scope: 'desktop' | 'mobile',
+    onPick?: () => void,
+  ) => {
     const groups: Array<'core' | 'commerce' | 'organization'> = [
       'core',
       'commerce',
@@ -324,31 +352,47 @@ function BolKhataWorkspace() {
       const items = visibleNavItems.filter((i) => i.group === group);
       return (
         <div key={group} className="space-y-0.5 pt-3 first:pt-0">
-          <div className="px-3 pb-1 text-[11px] font-semibold text-slate-400">
-            {GROUP_LABELS[group]}
-          </div>
+          {!compactMode && (
+            <div className="px-3 pb-1 text-[11px] font-semibold text-slate-400">
+              {GROUP_LABELS[group]}
+            </div>
+          )}
           {items.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
+            const label = t(language, item.labelKey);
             return (
               <button
                 key={item.id}
                 type="button"
+                title={compactMode ? label : undefined}
+                aria-label={label}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   setActiveSection(item.id);
                   if (onPick) onPick();
                 }}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative w-full flex items-center ${
+                  compactMode ? 'justify-center px-2' : 'gap-3 px-3'
+                } py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#14243A] text-white'
+                    ? 'text-white'
                     : 'text-slate-600 hover:bg-[#F8FAFC] hover:text-[#14243A]'
                 }`}
               >
+                {active && (
+                  <motion.span
+                    layoutId={`nav-pill-${scope}-${compactMode ? 'compact' : 'full'}`}
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 bg-[#14243A] rounded-lg"
+                  />
+                )}
                 <Icon
-                  className={`w-4 h-4 shrink-0 ${active ? 'text-[#10B981]' : 'text-slate-400'}`}
+                  className={`relative z-10 w-4 h-4 shrink-0 ${
+                    active ? 'text-[#10B981]' : 'text-slate-400'
+                  }`}
                 />
-                <span className="truncate">{t(language, item.labelKey)}</span>
+                {!compactMode && <span className="relative z-10 truncate">{label}</span>}
               </button>
             );
           })}
@@ -376,76 +420,102 @@ function BolKhataWorkspace() {
       return <WorkspaceSkeleton />;
     }
 
-    switch (activeSection) {
-      case 'dashboard':
-        return (
-          <DashboardModule
-            snapshot={snapshot}
-            language={language}
-            offlineQueue={offlineQueue}
-            onSyncOffline={syncOfflineQueue}
-            onRefresh={async () => {
-              await snapshotQuery.refetch();
-            }}
-            onNavigate={setActiveSection}
-            onOpenUpgrade={() => setActiveSection('settings')}
-          />
-        );
-      case 'ai_assistant':
-        return (
-          <AiVoiceAssistant
-            snapshot={snapshot}
-            onSuccessRefresh={async () => {
-              await snapshotQuery.refetch();
-            }}
-            onQuotaBlocked={() => setActiveSection('settings')}
-            onNavigate={setActiveSection}
-          />
-        );
-      case 'khata':
-      case 'customers':
-      case 'suppliers':
-      case 'sales':
-      case 'expenses':
-        return (
-          <LedgerAndContactsModule
-            section={activeSection}
-            snapshot={snapshot}
-            isOnline={isOnline}
-            onRefresh={async () => {
-              await snapshotQuery.refetch();
-            }}
-            onOfflineQueued={refreshOfflineQueue}
-          />
-        );
-      case 'inventory':
-      case 'orders':
-      case 'billing':
-      case 'reports':
-      case 'employees':
-        return (
-          <OperationsModule
-            section={activeSection}
-            snapshot={snapshot}
-            onRefresh={async () => {
-              await snapshotQuery.refetch();
-            }}
-          />
-        );
-      case 'settings':
-        return (
-          <SubscriptionAndSettingsModule
-            snapshot={snapshot}
-            language={language}
-            onLanguageChange={setLanguage}
-            onRefresh={async () => {
-              await snapshotQuery.refetch();
-            }}
-          />
-        );
-      case 'admin_panel':
-        return <AdminPanelModule />;
-    }
+    const content = (() => {
+      switch (activeSection) {
+        case 'dashboard':
+          return (
+            <DashboardModule
+              snapshot={snapshot}
+              language={language}
+              offlineQueue={offlineQueue}
+              onSyncOffline={syncOfflineQueue}
+              onRefresh={async () => {
+                await snapshotQuery.refetch();
+              }}
+              onNavigate={setActiveSection}
+              onOpenUpgrade={() => setActiveSection('settings')}
+              onOpenVoiceCall={() => setVoiceCallOpen(true)}
+              onLaunchAiChat={(prompt) => {
+                if (prompt) setPendingChatPrompt(prompt);
+                setActiveSection('ai_assistant');
+              }}
+            />
+          );
+        case 'ai_assistant':
+          return (
+            <AiTextChatStudio
+              snapshot={snapshot}
+              initialPrompt={pendingChatPrompt}
+              onInitialPromptConsumed={() => setPendingChatPrompt(null)}
+              onSuccessRefresh={async () => {
+                await snapshotQuery.refetch();
+              }}
+              onQuotaBlocked={() => setActiveSection('settings')}
+              onNavigate={setActiveSection}
+              onStartVoiceCall={() => setVoiceCallOpen(true)}
+            />
+          );
+        case 'khata':
+        case 'customers':
+        case 'suppliers':
+        case 'sales':
+        case 'expenses':
+          return (
+            <LedgerAndContactsModule
+              section={activeSection}
+              snapshot={snapshot}
+              isOnline={isOnline}
+              onRefresh={async () => {
+                await snapshotQuery.refetch();
+              }}
+              onOfflineQueued={refreshOfflineQueue}
+            />
+          );
+        case 'inventory':
+        case 'orders':
+        case 'billing':
+        case 'reports':
+        case 'employees':
+          return (
+            <OperationsModule
+              section={activeSection}
+              snapshot={snapshot}
+              onRefresh={async () => {
+                await snapshotQuery.refetch();
+              }}
+            />
+          );
+        case 'settings':
+          return (
+            <SubscriptionAndSettingsModule
+              snapshot={snapshot}
+              language={language}
+              onLanguageChange={setLanguage}
+              onRefresh={async () => {
+                await snapshotQuery.refetch();
+              }}
+            />
+          );
+        case 'admin_panel':
+          return <AdminPanelModule />;
+      }
+    })();
+
+    return (
+      <Suspense fallback={<WorkspaceSkeleton />}>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeSection}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {content}
+          </motion.div>
+        </AnimatePresence>
+      </Suspense>
+    );
   };
 
   const userInitial = (user.displayName || user.email || 'B')[0].toUpperCase();
@@ -459,53 +529,91 @@ function BolKhataWorkspace() {
         Skip to main content
       </a>
 
-      {/* Desktop Sidebar (256px) */}
-      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col bg-white border-r border-[#E2E8F0] shrink-0">
-        <div className="px-5 py-4 border-b border-[#E2E8F0]">
-          <BolKhataLogo />
+      {/* Collapsible Desktop Sidebar (ChatGPT / Google AI Studio rail) */}
+      <aside
+        className={`no-print hidden lg:flex lg:flex-col bg-white border-r border-[#E2E8F0] shrink-0 transition-[width] duration-200 ${
+          sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-64'
+        }`}
+      >
+        <div
+          className={`px-4 py-3.5 border-b border-[#E2E8F0] flex items-center ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between'
+          }`}
+        >
+          <BolKhataLogo compact={sidebarCollapsed} />
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              className="p-1.5 text-slate-400 hover:text-[#14243A] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        <nav aria-label="Main navigation" className="flex-1 px-3 py-4 space-y-2 overflow-y-auto">
-          {renderNavGroups()}
+        {sidebarCollapsed && (
+          <div className="px-2 pt-3 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              className="p-2 text-slate-500 hover:text-[#14243A] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        <nav aria-label="Main navigation" className="flex-1 px-2.5 py-4 space-y-2 overflow-y-auto">
+          {renderNavGroups(sidebarCollapsed, 'desktop')}
         </nav>
 
-        <div className="p-4 border-t border-[#E2E8F0] space-y-3">
-          {meQuery.data && meQuery.data.businesses.length > 1 ? (
-            <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Active Workspace</label>
-              <select
-                value={activeBusinessId ?? ''}
-                onChange={(e) => setActiveBusinessId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#14243A] border border-[#E2E8F0] rounded-lg bg-white"
-              >
-                {meQuery.data.businesses.map((b) => (
-                  <option key={b.business.id} value={b.business.id}>
-                    {b.business.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            snapshot && (
-              <div className="text-xs">
-                <div className="font-semibold text-[#14243A] truncate">{snapshot.business.name}</div>
-                <div className="text-slate-500 mt-0.5">
-                  {snapshot.business.subscriptionTier === 'pro_khata'
-                    ? 'Pro Khata (NPR 199/mo)'
-                    : snapshot.business.subscriptionTier === 'business'
-                      ? 'Business Scale (NPR 499/mo)'
-                      : 'Free Plan · Team 9803800080'}
-                </div>
+        <div className="p-3 border-t border-[#E2E8F0] space-y-3">
+          {!sidebarCollapsed &&
+            (meQuery.data && meQuery.data.businesses.length > 1 ? (
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Active Workspace</label>
+                <select
+                  value={activeBusinessId ?? ''}
+                  onChange={(e) => setActiveBusinessId(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#14243A] border border-[#E2E8F0] rounded-lg bg-white"
+                >
+                  {meQuery.data.businesses.map((b) => (
+                    <option key={b.business.id} value={b.business.id}>
+                      {b.business.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )
-          )}
+            ) : (
+              snapshot && (
+                <div className="px-1 text-xs">
+                  <div className="font-semibold text-[#14243A] truncate">
+                    {snapshot.business.name}
+                  </div>
+                  <div className="text-slate-500 mt-0.5">
+                    {snapshot.business.subscriptionTier === 'pro_khata'
+                      ? 'Pro Khata (NPR 199/mo)'
+                      : snapshot.business.subscriptionTier === 'business'
+                        ? 'Business Scale (NPR 499/mo)'
+                        : 'Free Plan · Team 9803800080'}
+                  </div>
+                </div>
+              )
+            ))}
           <button
             type="button"
             onClick={() => logOut()}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+            title={sidebarCollapsed ? t(language, 'signOut') : undefined}
+            aria-label={t(language, 'signOut')}
+            className={`w-full flex items-center ${
+              sidebarCollapsed ? 'justify-center px-2' : 'gap-2 px-3'
+            } py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer`}
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>{t(language, 'signOut')}</span>
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>{t(language, 'signOut')}</span>}
           </button>
         </div>
       </aside>
@@ -527,7 +635,7 @@ function BolKhataWorkspace() {
               </button>
             </div>
             <nav aria-label="Mobile navigation" className="flex-1 px-3 py-4 overflow-y-auto">
-              {renderNavGroups(() => setMobileMenuOpen(false))}
+              {renderNavGroups(false, 'mobile', () => setMobileMenuOpen(false))}
             </nav>
           </div>
         </div>
@@ -572,11 +680,11 @@ function BolKhataWorkspace() {
             </button>
             <button
               type="button"
-              onClick={() => setAiDrawerOpen(true)}
-              aria-label="Open Global AI Voice Assistant"
+              onClick={() => setVoiceCallOpen(true)}
+              aria-label="Start live AI Voice Call"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#10B981] hover:bg-[#0EA572] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Mic className="w-3.5 h-3.5" />
+              <PhoneCall className="w-3.5 h-3.5" />
               <span>{t(language, 'speakNow')}</span>
             </button>
             <div
@@ -589,7 +697,7 @@ function BolKhataWorkspace() {
           </div>
         </header>
 
-        <main id="main-content" className="flex-1 p-6 max-w-7xl w-full mx-auto">
+        <main id="main-content" className="flex-1 p-6 max-w-6xl w-full mx-auto">
           {renderSection()}
         </main>
 
@@ -607,9 +715,14 @@ function BolKhataWorkspace() {
       </div>
 
       {snapshot && (
-        <GlobalAiDrawer
-          open={aiDrawerOpen}
-          onOpenChange={setAiDrawerOpen}
+        <VoiceCallCopilot
+          open={voiceCallOpen}
+          onOpenChange={setVoiceCallOpen}
+          activeSection={activeSection}
+          activeSectionLabel={t(
+            language,
+            visibleNavItems.find((n) => n.id === activeSection)?.labelKey ?? 'dashboard',
+          )}
           snapshot={snapshot}
           onRefresh={async () => {
             await snapshotQuery.refetch();
