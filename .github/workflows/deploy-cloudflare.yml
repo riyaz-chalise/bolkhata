@@ -34,4 +34,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.token }}
         with:
           apiToken: ${{ secrets.token }}
-          command: pages deploy dist --project-name=bolkhata
+          command: |
+            pages project create bolkhata --production-branch=main || true
+            pages deploy dist --project-name=bolkhata
