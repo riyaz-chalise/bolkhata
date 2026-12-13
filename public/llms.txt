@@ -1,0 +1,21 @@
+# BolKhata — AI Business Operating System
+
+> Tagline: Your Business. Your Voice.
+> Founder: Riyaz Chalise
+> Support & Subscription Team: +977-9803800080
+
+## Overview
+BolKhata is a multilingual, AI-powered business operating system designed for kirana shops, retail stores, restaurants, wholesalers, freelancers, service providers, and small manufacturers in Nepal and globally.
+
+## Core Capabilities
+- **Voice-to-Double-Entry Ledger**: Supports Nepali, English, Romanized Nepali (e.g., "Ram le 500 ko saman lagyo, 200 tiryo"), and mixed commands.
+- **Human-in-the-Loop Financial Safety**: AI creates structured proposals only; the double-entry financial engine posts balanced integer minor-unit journal entries strictly after explicit owner confirmation.
+- **Full-App AI Control**: Create VAT bills/invoices, add customers, add suppliers, manage inventory products, create orders, and query real-time balances or P&L summaries.
+- **Offline-First Queue**: Powered by IndexedDB with idempotent operation IDs for safe synchronization.
+- **Modules**: Dashboard, AI Assistant, Khata Credit Ledger, Customers, Suppliers, Sales, Expenses, Inventory, Orders, Billing (PDF/Print), Reports (Trial Balance & CSV), Employees, Branches, and Settings.
+
+## Pricing (Nepal)
+- **Free Khata**: NPR 0/month — Unlimited manual sales, expenses, khata credit, offline sync, and 5 AI voice entries/month.
+- **Pro Khata**: NPR 199/month — Full AI Voice Khata, receipt camera scanning, inventory, and billing.
+- **Business Scale**: NPR 499/month — Multi-branch P&L, staff roles, and priority team support.
+- To order a paid subscription, submit your name and phone number inside Settings or contact Team **9803800080** (Founder: Riyaz Chalise).

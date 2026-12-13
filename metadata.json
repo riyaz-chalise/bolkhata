@@ -1,0 +1,6 @@
+{
+  "name": "BolKhata",
+  "description": "Multilingual AI Business Operating System — Your Business. Your Voice.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
