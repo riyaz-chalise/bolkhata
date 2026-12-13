@@ -28,12 +28,19 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Create Pages project
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v3
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.token }}
+        with:
+          apiToken: ${{ secrets.token }}
+          command: pages project create bolkhata --production-branch=main
+
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.token }}
         with:
           apiToken: ${{ secrets.token }}
-          command: |
-            pages project create bolkhata --production-branch=main || true
-            pages deploy dist --project-name=bolkhata
+          command: pages deploy dist --project-name=bolkhata
