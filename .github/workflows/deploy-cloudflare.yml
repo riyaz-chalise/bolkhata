@@ -49,5 +49,15 @@ jobs:
           accountId: 8b1867509e6a5d2d90aee67b84be5204
           command: pages deploy dist --project-name=bolakhata
 
+      - name: Diagnose API origin and Pages proxy
+        run: |
+          for endpoint in \
+            "https://ais-pre-lmxroinskxtzsehv5ek3ts-580461171693.asia-east1.run.app/api/health" \
+            "https://bolakhata.pages.dev/api/health"; do
+            echo "=== $endpoint ==="
+            curl --silent --show-error --max-time 20 --dump-header - "$endpoint" || true
+            echo
+          done
+
       - name: Verify deployed API
         run: curl --fail-with-body --retry 5 --retry-delay 5 --max-time 20 https://bolakhata.pages.dev/api/health
