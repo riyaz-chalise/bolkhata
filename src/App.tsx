@@ -28,15 +28,27 @@ import {
 import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase';
 import { t, type AppLanguage } from './lib/i18n';
 import {
+  getPendingAppMode,
+  getUserAppMode,
+  setPendingAppMode,
+  setUserAppMode,
+} from './lib/individual-store';
+import {
   listOfflineOperations,
   removeOfflineOperation,
   updateOfflineOperation,
   type OfflineQueueItem,
 } from './lib/offline-queue';
 import type { BusinessSnapshot, NavSection } from './types/bolkhata';
+import type { AppMode } from './types/individual';
 import { BolKhataLogo } from './components/BolKhataLogo';
 import { AnimatedOnboardingWizard, AuthLandingScreen } from './components/OnboardingFlow';
 import { VoiceCallCopilot } from './components/VoiceCallCopilot';
+import { WorkspaceModeSelector } from './components/WorkspaceModeSelector';
+
+const IndividualWorkspace = lazy(() =>
+  import('./components/IndividualWorkspace').then((m) => ({ default: m.IndividualWorkspace })),
+);
 
 const DashboardModule = lazy(() =>
   import('./components/DashboardModule').then((m) => ({ default: m.DashboardModule })),
@@ -134,6 +146,9 @@ function BolKhataWorkspace() {
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const [pendingMode, setPendingMode] = useState<AppMode | null>(() => getPendingAppMode());
+  const [appMode, setAppMode] = useState<AppMode | null>(null);
+
   const [activeBusinessId, setActiveBusinessId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [language, setLanguage] = useState<AppLanguage>('en');
@@ -152,10 +167,47 @@ function BolKhataWorkspace() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
+      if (u) {
+        const saved = getUserAppMode(u.uid);
+        if (saved) {
+          setAppMode(saved);
+        } else {
+          const pending = getPendingAppMode();
+          if (pending) {
+            setUserAppMode(u.uid, pending);
+            setPendingAppMode(null);
+            setPendingMode(null);
+            setAppMode(pending);
+          } else {
+            setAppMode(null);
+          }
+        }
+      } else {
+        setAppMode(null);
+        setActiveBusinessId(null);
+      }
       setAuthReady(true);
     });
     return () => unsub();
   }, []);
+
+  const handleSelectLandingMode = useCallback((mode: AppMode) => {
+    setPendingMode(mode);
+    setPendingAppMode(mode);
+  }, []);
+
+  const handleSwitchMode = useCallback(
+    (mode: AppMode) => {
+      if (user) {
+        setUserAppMode(user.uid, mode);
+      }
+      setPendingAppMode(null);
+      setPendingMode(null);
+      setMobileMenuOpen(false);
+      setAppMode(mode);
+    },
+    [user],
+  );
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -170,7 +222,8 @@ function BolKhataWorkspace() {
 
   const meQuery = useQuery<MeResponse>({
     queryKey: ['me', user?.uid],
-    enabled: Boolean(user),
+    enabled: Boolean(user && appMode === 'business'),
+    retry: false,
     queryFn: async () => {
       const res = await authFetch('/api/me');
       if (!res.ok) {
@@ -201,7 +254,7 @@ function BolKhataWorkspace() {
 
   const snapshotQuery = useQuery<BusinessSnapshot>({
     queryKey: ['snapshot', activeBusinessId],
-    enabled: Boolean(user && activeBusinessId),
+    enabled: Boolean(user && appMode === 'business' && activeBusinessId),
     queryFn: async () => {
       const res = await authFetch(`/api/businesses/${activeBusinessId}/snapshot`);
       if (!res.ok) throw new Error('Failed to load business snapshot.');
@@ -302,7 +355,7 @@ function BolKhataWorkspace() {
     }
   };
 
-  if (!authReady || (user && meQuery.isLoading)) {
+  if (!authReady || (user && appMode === 'business' && meQuery.isLoading)) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] p-6 max-w-6xl mx-auto">
         <div className="mb-6">
@@ -319,7 +372,43 @@ function BolKhataWorkspace() {
         onSignIn={handleSignIn}
         signingIn={signingIn}
         authError={authError}
+        selectedMode={pendingMode}
+        onSelectMode={handleSelectLandingMode}
       />
+    );
+  }
+
+  if (!appMode) {
+    return (
+      <WorkspaceModeSelector
+        userEmail={user.email ?? ''}
+        userName={user.displayName}
+        onSelect={handleSwitchMode}
+        onSignOut={() => logOut()}
+      />
+    );
+  }
+
+  if (appMode === 'individual') {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#F8FAFC] p-6 max-w-6xl mx-auto">
+            <div className="mb-6">
+              <BolKhataLogo />
+            </div>
+            <WorkspaceSkeleton />
+          </div>
+        }
+      >
+        <IndividualWorkspace
+          uid={user.uid}
+          userEmail={user.email ?? ''}
+          userName={user.displayName}
+          onSwitchToBusiness={() => handleSwitchMode('business')}
+          onSignOut={() => logOut()}
+        />
+      </Suspense>
     );
   }
 
@@ -330,23 +419,33 @@ function BolKhataWorkspace() {
           <BolKhataLogo />
           <div
             role="alert"
-            className="bg-white border border-red-200 rounded-2xl p-6 space-y-4"
+            className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4"
           >
-            <h1 className="text-lg font-semibold text-[#14243A]">
-              Could not load your workspace
-            </h1>
-            <p className="text-sm text-red-700">
-              {meQuery.error instanceof Error
-                ? meQuery.error.message
-                : 'The profile request failed. Please try again.'}
-            </p>
-            <div className="flex gap-3">
+            <div className="space-y-1.5">
+              <h1 className="font-display text-lg font-bold text-[#14243A]">
+                Business workspace database is not connected yet
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {meQuery.error instanceof Error
+                  ? meQuery.error.message
+                  : 'The Business profile request failed.'}{' '}
+                You can switch to <strong className="text-[#14243A]">Individual Finance</strong> right now for personal income, expenses, and friends udharo — it works immediately offline.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('individual')}
+                className="px-4 py-2 bg-[#10B981] hover:bg-[#0EA572] text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Switch to Individual Finance
+              </button>
               <button
                 type="button"
                 onClick={() => meQuery.refetch()}
-                className="px-4 py-2 bg-[#14243A] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                className="px-4 py-2 bg-[#14243A] hover:bg-[#1E3352] text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
-                Retry
+                Retry Business
               </button>
               <button
                 type="button"
@@ -654,6 +753,18 @@ function BolKhataWorkspace() {
             ))}
           <button
             type="button"
+            onClick={() => handleSwitchMode('individual')}
+            title={sidebarCollapsed ? 'Switch to Individual' : undefined}
+            aria-label="Switch to Individual Finance"
+            className={`w-full flex items-center ${
+              sidebarCollapsed ? 'justify-center px-2' : 'gap-2 px-3'
+            } py-2 text-xs font-semibold text-[#10B981] hover:bg-[#10B981]/10 rounded-lg transition-colors cursor-pointer`}
+          >
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Switch to Individual</span>}
+          </button>
+          <button
+            type="button"
             onClick={() => logOut()}
             title={sidebarCollapsed ? t(language, 'signOut') : undefined}
             aria-label={t(language, 'signOut')}
@@ -686,6 +797,24 @@ function BolKhataWorkspace() {
             <nav aria-label="Mobile navigation" className="flex-1 px-3 py-4 overflow-y-auto">
               {renderNavGroups(false, 'mobile', () => setMobileMenuOpen(false))}
             </nav>
+            <div className="p-3 border-t border-[#E2E8F0] space-y-1.5">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('individual')}
+                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#10B981] hover:bg-[#10B981]/10 rounded-lg cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Switch to Individual</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => logOut()}
+                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>{t(language, 'signOut')}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -704,7 +833,7 @@ function BolKhataWorkspace() {
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="font-display font-bold text-[#14243A] truncate">
-                {snapshot?.business.name ?? 'BolKhata'}
+                {snapshot?.business.name ?? 'BolaKhata'}
               </span>
               <span className="text-slate-300" aria-hidden="true">
                 /
@@ -753,7 +882,7 @@ function BolKhataWorkspace() {
         <footer className="no-print border-t border-[#E2E8F0] bg-white px-6 py-3 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <FileText className="w-3.5 h-3.5" />
-            <span>BolKhata · Double-Entry Accounting Engine</span>
+            <span>BolaKhata · Double-Entry Accounting Engine</span>
           </div>
           <div>
             Subscription Team:{' '}

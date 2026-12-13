@@ -110,7 +110,7 @@ export const SubscriptionAndSettingsModule: React.FC<Props> = ({
   };
 
   const whatsappText = encodeURIComponent(
-    `Namaste Riyaz ji, I want to activate BolKhata ${
+    `Namaste Riyaz ji, I want to activate BolaKhata ${
       inqPlan === 'pro_khata' ? 'Pro Khata (NPR 199/mo)' : 'Business Scale'
     } for ${snapshot.business.name}. Name: ${inqName || 'Owner'}, Phone: ${inqPhone || 'N/A'}.`,
   );
@@ -122,7 +122,7 @@ export const SubscriptionAndSettingsModule: React.FC<Props> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
           <div>
             <h2 className="font-display text-lg font-bold text-[#14243A]">
-              BolKhata Plans & Subscription Order
+              BolaKhata Plans & Subscription Order
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Start free at NPR 0 · Upgrade to Pro Khata with full Voice AI & Billing at NPR 199/month
@@ -432,7 +432,7 @@ export const SubscriptionAndSettingsModule: React.FC<Props> = ({
             Brand Identity &amp; AI Avatar Assets
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            One unified BolKhata brand logo used everywhere across web, favicon, and VAT invoices,
+            One unified BolaKhata brand logo used everywhere across web, favicon, and VAT invoices,
             paired with a dedicated AI assistant avatar.
           </p>
         </div>
@@ -441,7 +441,7 @@ export const SubscriptionAndSettingsModule: React.FC<Props> = ({
           <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1.5">
               <BolKhataLogo />
-              <div className="text-xs text-slate-500">Official BolKhata Brand Logo</div>
+              <div className="text-xs text-slate-500">Official BolaKhata Brand Logo</div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
@@ -467,7 +467,7 @@ export const SubscriptionAndSettingsModule: React.FC<Props> = ({
               <BolKhataAiAvatar size="md" />
               <div>
                 <div className="text-xs font-display font-bold text-[#14243A]">
-                  BolKhata AI Avatar
+                  BolaKhata AI Avatar
                 </div>
                 <div className="text-xs text-slate-500">Used in AI Chat &amp; Voice Call</div>
               </div>

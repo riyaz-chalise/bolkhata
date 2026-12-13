@@ -3,23 +3,30 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   BookCheck,
+  BookOpen,
   Briefcase,
   Building2,
   Check,
+  ChevronDown,
   ChevronLeft,
   Factory,
   Globe2,
   Home,
   Mic,
+  Minus,
   PackageCheck,
+  Phone,
   Receipt,
   ShieldCheck,
   Store,
   Utensils,
+  Users,
   WifiOff,
   Wrench,
+  X,
 } from 'lucide-react';
 import { BolKhataLogo } from './BolKhataLogo';
+import type { AppMode } from '../types/individual';
 
 const DEMO_SCENARIOS = [
   {
@@ -128,24 +135,197 @@ const PLAN_MATRIX = [
   },
 ];
 
-const FAQS = [
+const HOW_TO_STEPS = [
   {
-    q: 'Can AI modify my financial ledger without asking?',
-    a: 'No. BolKhata strictly separates AI parsing from posting. Every voice command, receipt scan, or bill draft opens a confirmation preview displaying debits, credits, and customer matches before saving.',
+    step: '01',
+    title: 'Speak, type, or scan a receipt',
+    body: 'Say a command like "Ram le 500 ko saman lagyo, 200 tiryo" or "Create a bill for Sita 2 Rice at 250 with VAT", or capture a paper receipt photo.',
   },
   {
-    q: 'How do I upgrade to Pro Khata (NPR 199/mo)?',
-    a: 'Start on the free NPR 0 workspace and submit your name and phone number inside Settings -> Subscription, or call/WhatsApp team 9803800080 (Founder: Riyaz Chalise) for immediate activation.',
+    step: '02',
+    title: 'Review the double-entry preview and entity match',
+    body: 'BolaKhata detects the language, matches your existing customer, supplier, or product, and displays exact balanced debits and credits (Cash Dr 200, Receivable Dr 300, Sales Revenue Cr 500).',
   },
   {
-    q: 'Does it work when store internet drops?',
-    a: 'Yes. Manual sales, expenses, and customer payments save locally into IndexedDB with idempotency keys and sync automatically to PostgreSQL when connectivity resumes.',
-  },
-  {
-    q: 'Which business types are supported?',
-    a: 'Kirana & grocery stores, retail counters, restaurants & cafes, wholesalers, home businesses, freelancers, service firms, and small manufacturers across Nepal and globally.',
+    step: '03',
+    title: 'Confirm to post to the immutable ledger',
+    body: 'Nothing changes silently. Once the owner approves, BolaKhata posts the balanced journal entry, updates khata balances, adjusts inventory, and writes an audit trail record.',
   },
 ];
+
+type ComparisonSupport = 'yes' | 'partial' | 'no' | string;
+
+const COMPARISON_ROWS: Array<{
+  feature: string;
+  bolkhata: ComparisonSupport;
+  khataApps: ComparisonSupport;
+  tally: ComparisonSupport;
+  xero: ComparisonSupport;
+}> = [
+  {
+    feature: 'Nepali & Romanized Voice Entry',
+    bolkhata: 'yes',
+    khataApps: 'no',
+    tally: 'no',
+    xero: 'no',
+  },
+  {
+    feature: 'Balanced Double-Entry Ledger',
+    bolkhata: 'yes',
+    khataApps: 'no',
+    tally: 'yes',
+    xero: 'yes',
+  },
+  {
+    feature: '13% Nepal VAT Billing & Printable Bills',
+    bolkhata: 'yes',
+    khataApps: 'partial',
+    tally: 'yes',
+    xero: 'partial',
+  },
+  {
+    feature: 'Works Offline (IndexedDB Queue)',
+    bolkhata: 'yes',
+    khataApps: 'partial',
+    tally: 'yes',
+    xero: 'no',
+  },
+  {
+    feature: 'Owner Approval Before AI Posting',
+    bolkhata: 'yes',
+    khataApps: 'no',
+    tally: 'no',
+    xero: 'partial',
+  },
+  {
+    feature: 'Browser & Mobile Ready (No Install)',
+    bolkhata: 'yes',
+    khataApps: 'yes',
+    tally: 'no',
+    xero: 'yes',
+  },
+  {
+    feature: 'Starting Price (Nepal)',
+    bolkhata: 'NPR 0 / mo',
+    khataApps: 'NPR 0 / mo',
+    tally: 'Paid License',
+    xero: 'USD Plans',
+  },
+];
+
+const GUIDES = [
+  {
+    id: 'guide-accounting-nepal',
+    kicker: 'Guide · Best Accounting Software Nepal',
+    title: 'Choosing Accounting Software for Kirana & SMEs in Nepal',
+    summary:
+      'Small shops outgrow paper notebooks once credit sales, supplier payables, and VAT invoices mix together. Look for three fundamentals: double-entry accuracy, offline reliability during outages, and fast entry that staff actually use daily.',
+    points: [
+      'Avoid single-entry apps if you need Profit & Loss or Trial Balance reports.',
+      'Check offline behavior: IndexedDB queues with idempotency keys prevent duplicate bills.',
+      'Prioritize bilingual workflows (English + Nepali) so cashiers record sales without errors.',
+    ],
+  },
+  {
+    id: 'guide-vat-billing',
+    kicker: 'Guide · VAT Billing Software Nepal',
+    title: 'Issuing 13% VAT Invoices & Tracking Partial Payments',
+    summary:
+      'BolaKhata defaults to Nepal’s configurable 13% VAT rate and separates subtotal, discount, tax, total, and paid amounts on every invoice. Unpaid balances automatically move into the customer’s credit khata.',
+    points: [
+      'Create itemized VAT bills manually or via voice commands like "2 Rice at 250 with VAT".',
+      'Print clean receipts directly from the browser for counter handoffs.',
+      'Every issued invoice posts straight to the double-entry journal — no duplicate typing.',
+    ],
+  },
+  {
+    id: 'guide-khata-app',
+    kicker: 'Guide · Digital Khata Book App',
+    title: 'Moving Paper Udharo Khata to a Voice-Powered Digital Ledger',
+    summary:
+      'Traditional udharo notebooks get misplaced and make follow-ups awkward. With BolaKhata, say who took goods and how much they paid now — remaining credit updates instantly with reminder logs.',
+    points: [
+      'Track both customer receivables (leni) and supplier payables (deni) separately.',
+      'Use natural Romanized Nepali commands without switching keyboards.',
+      'Export full business records in JSON or CSV anytime for accountants or audits.',
+    ],
+  },
+];
+
+const FAQS = [
+  {
+    q: 'How does BolaKhata record credit khata transactions by voice?',
+    a: "When a business owner speaks or types a phrase such as 'Ram le 500 ko saman lagyo, 200 tiryo', BolaKhata transcribes the speech, detects the language, matches the customer, generates a balanced double-entry preview (NPR 200 Cash debit, NPR 300 Receivable debit, NPR 500 Sales Revenue credit), and posts only after explicit owner confirmation.",
+  },
+  {
+    q: 'How much does BolaKhata cost in Nepal?',
+    a: 'BolaKhata offers a Free Khata plan at NPR 0/month for unlimited manual accounting, credit khata, VAT billing, and offline sync with 5 AI voice entries. Pro Khata with 500 AI Voice entries, receipt scanning, and inventory costs NPR 199/month. Business Scale costs NPR 499/month. Upgrade inside Settings or contact team 9803800080 (Founder: Riyaz Chalise).',
+  },
+  {
+    q: 'Does BolaKhata AI ever modify financial records without permission?',
+    a: "No. BolaKhata's AI engine is strictly separated from the double-entry financial engine. Every AI interpretation creates a pending proposal that displays debits, credits, and customer matches for explicit user confirmation before posting.",
+  },
+  {
+    q: 'Does BolaKhata work offline when internet drops?',
+    a: 'Yes. BolaKhata saves offline manual transactions locally in IndexedDB with unique idempotency operation IDs and synchronizes them safely once internet connectivity resumes.',
+  },
+  {
+    q: 'What makes BolaKhata different from Tally, Lekhapal, Xero, or basic khata apps?',
+    a: 'Unlike basic single-entry khata apps, BolaKhata uses a balanced double-entry ledger with audit logs and VAT invoices. Unlike desktop-heavy tools like Tally or expensive global suites like Xero, BolaKhata runs in the browser, works offline, starts free in Nepal, and accepts natural Nepali, English, and Romanized voice commands.',
+  },
+  {
+    q: 'Can BolaKhata generate 13% VAT bills and printable receipts?',
+    a: 'Yes. You can configure tax rates (13% VAT default in Nepal), create itemized bills with discounts and paid amounts, print receipts directly from the browser, and automatically post each invoice to the double-entry ledger.',
+  },
+  {
+    q: 'Which types of businesses can use BolaKhata?',
+    a: 'Kirana and grocery shops, retail counters, restaurants and cafes, wholesalers and distributors, home businesses, freelancers, service providers, and small manufacturers across Nepal and globally.',
+  },
+];
+
+const SECTION_PATH_MAP: Record<string, string> = {
+  '/features': 'capabilities',
+  '/pricing': 'pricing',
+  '/compare': 'compare',
+  '/guides': 'guides',
+  '/about': 'about',
+};
+
+function renderComparisonCell(value: ComparisonSupport, emphasized = false) {
+  if (value === 'yes') {
+    return (
+      <span className="inline-flex items-center justify-center gap-1 font-semibold text-[#10B981]">
+        <Check className="w-4 h-4" aria-hidden="true" />
+        <span className="sr-only">Supported</span>
+      </span>
+    );
+  }
+  if (value === 'partial') {
+    return (
+      <span className="inline-flex items-center justify-center gap-1 text-slate-500 text-xs font-medium">
+        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>Partial</span>
+      </span>
+    );
+  }
+  if (value === 'no') {
+    return (
+      <span className="inline-flex items-center justify-center text-slate-300">
+        <X className="w-4 h-4" aria-hidden="true" />
+        <span className="sr-only">Not included</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`font-mono-tabular text-xs ${
+        emphasized ? 'font-bold text-[#14243A]' : 'text-slate-600'
+      }`}
+    >
+      {value}
+    </span>
+  );
+}
 
 const BUSINESS_TYPES = [
   { id: 'kirana', label: 'Kirana & Grocery', icon: Store },
@@ -162,12 +342,16 @@ interface AuthScreenProps {
   onSignIn: () => Promise<void>;
   signingIn: boolean;
   authError: string | null;
+  selectedMode?: AppMode | null;
+  onSelectMode?: (mode: AppMode) => void;
 }
 
 export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
   onSignIn,
   signingIn,
   authError,
+  selectedMode,
+  onSelectMode,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const [scenarioIdx, setScenarioIdx] = useState(0);
@@ -187,6 +371,24 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
     return () => clearInterval(scenarioTimer);
   }, []);
 
+  // Sync canonical URL, og:url, and deep-link scroll for SEO section routes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonical = document.getElementById('canonical-link');
+    if (canonical) canonical.setAttribute('href', cleanUrl);
+    const ogUrl = document.getElementById('og-url');
+    if (ogUrl) ogUrl.setAttribute('content', cleanUrl);
+
+    const sectionId = SECTION_PATH_MAP[window.location.pathname.toLowerCase()];
+    if (sectionId) {
+      const target = document.getElementById(sectionId);
+      if (target) {
+        requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth' }));
+      }
+    }
+  }, []);
+
   const current = DEMO_SCENARIOS[scenarioIdx];
 
   return (
@@ -203,13 +405,13 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
               href="#capabilities"
               className="hover:text-[#14243A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Capabilities
+              Features
             </a>
             <a
-              href="#accounting"
+              href="#compare"
               className="hover:text-[#14243A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Double-Entry
+              Compare
             </a>
             <a
               href="#pricing"
@@ -218,10 +420,10 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
               Pricing
             </a>
             <a
-              href="#faq"
+              href="#guides"
               className="hover:text-[#14243A] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Support
+              Guides
             </a>
           </nav>
           <button
@@ -273,6 +475,74 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                 </div>
               )}
 
+              {onSelectMode && (
+                <div className="space-y-2 pt-1 max-w-md">
+                  <div className="text-xs font-semibold text-[#14243A]">
+                    What are you managing?
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Choose finance mode"
+                    className="grid grid-cols-2 gap-2.5"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedMode === 'business'}
+                      onClick={() => onSelectMode('business')}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                        selectedMode === 'business'
+                          ? 'border-[#14243A] bg-[#14243A] text-white'
+                          : 'border-[#E2E8F0] bg-white text-[#14243A] hover:border-slate-300'
+                      }`}
+                    >
+                      <Building2
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          selectedMode === 'business' ? 'text-[#10B981]' : 'text-slate-500'
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold leading-tight">Business</span>
+                        <span
+                          className={`block text-[11px] mt-0.5 leading-tight ${
+                            selectedMode === 'business' ? 'text-slate-300' : 'text-slate-500'
+                          }`}
+                        >
+                          Shop, VAT &amp; Khata
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedMode === 'individual'}
+                      onClick={() => onSelectMode('individual')}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                        selectedMode === 'individual'
+                          ? 'border-[#10B981] bg-[#10B981] text-white'
+                          : 'border-[#E2E8F0] bg-white text-[#14243A] hover:border-[#10B981]/60'
+                      }`}
+                    >
+                      <Users
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          selectedMode === 'individual' ? 'text-white' : 'text-[#10B981]'
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold leading-tight">Individual</span>
+                        <span
+                          className={`block text-[11px] mt-0.5 leading-tight ${
+                            selectedMode === 'individual' ? 'text-emerald-50' : 'text-slate-500'
+                          }`}
+                        >
+                          Personal &amp; Udharo
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <button
                   type="button"
@@ -280,7 +550,15 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                   disabled={signingIn}
                   className="inline-flex items-center gap-2.5 px-6 py-3 bg-[#10B981] hover:bg-[#0EA572] text-white font-semibold text-sm rounded-lg transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  <span>{signingIn ? 'Signing in with Google...' : 'Start Free with Google'}</span>
+                  <span>
+                    {signingIn
+                      ? 'Signing in with Google...'
+                      : selectedMode === 'individual'
+                        ? 'Start Individual Free with Google'
+                        : selectedMode === 'business'
+                          ? 'Start Business Free with Google'
+                          : 'Start Free with Google'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <a
@@ -485,7 +763,7 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                 Every voice call, chat prompt, or receipt photo passes through strict entity
-                matching and owner confirmation before writing immutable PostgreSQL ledger rows.
+                matching and owner confirmation before writing immutable double-entry ledger rows.
               </p>
             </div>
 
@@ -494,7 +772,7 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
                 viewBox="0 0 680 130"
                 className="w-full h-auto"
                 role="img"
-                aria-label="BolKhata animated voice to double-entry pipeline diagram"
+                aria-label="BolaKhata animated voice to double-entry pipeline diagram"
               >
                 <defs>
                   <linearGradient id="bkLineGrad" x1="0" y1="0" x2="1" y2="0">
@@ -626,6 +904,98 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
           </div>
         </section>
 
+        {/* How-To Section (AEO Featured Snippet Structure) */}
+        <section id="how-it-works" className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-14 px-6">
+          <div className="max-w-7xl mx-auto space-y-8">
+            <div className="max-w-2xl">
+              <div className="text-xs font-semibold text-[#10B981]">How It Works</div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14243A] mt-1">
+                How do I record a sale or VAT bill by voice in BolaKhata?
+              </h2>
+              <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                Three verified steps keep storefront entry fast while protecting accounting accuracy.
+              </p>
+            </div>
+
+            <ol className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {HOW_TO_STEPS.map((item) => (
+                <li
+                  key={item.step}
+                  className="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-2.5"
+                >
+                  <div className="font-mono-tabular text-xs font-bold text-[#10B981]">
+                    Step {item.step}
+                  </div>
+                  <h3 className="font-display text-base font-bold text-[#14243A]">{item.title}</h3>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{item.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Factual Competitor Comparison (GEO & Positioning) */}
+        <section id="compare" className="border-t border-[#E2E8F0] bg-white py-14 px-6">
+          <div className="max-w-7xl mx-auto space-y-6">
+            <div className="max-w-3xl">
+              <div className="text-xs font-semibold text-[#10B981]">Software Comparison</div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14243A] mt-1">
+                How does BolaKhata compare to Tally, Lekhapal, Xero &amp; basic Khata apps?
+              </h2>
+              <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                Built specifically for Nepali and small-business workflows that need voice speed,
+                13% VAT billing, offline reliability, and real double-entry books without high
+                licensing costs.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm">
+                <thead>
+                  <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#14243A]">
+                    <th className="text-left font-semibold px-5 py-4">Capability</th>
+                    <th className="text-center font-bold px-5 py-4 bg-[#10B981]/10 text-[#14243A]">
+                      BolaKhata
+                    </th>
+                    <th className="text-center font-semibold px-5 py-4 text-slate-600">
+                      Basic Khata Apps
+                    </th>
+                    <th className="text-center font-semibold px-5 py-4 text-slate-600">
+                      Desktop (e.g. Tally)
+                    </th>
+                    <th className="text-center font-semibold px-5 py-4 text-slate-600">
+                      Global Cloud (e.g. Xero)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature}>
+                      <td className="px-5 py-3.5 font-medium text-[#172033]">{row.feature}</td>
+                      <td className="px-5 py-3.5 text-center bg-[#10B981]/5">
+                        {renderComparisonCell(row.bolkhata, true)}
+                      </td>
+                      <td className="px-5 py-3.5 text-center">
+                        {renderComparisonCell(row.khataApps)}
+                      </td>
+                      <td className="px-5 py-3.5 text-center">
+                        {renderComparisonCell(row.tally)}
+                      </td>
+                      <td className="px-5 py-3.5 text-center">
+                        {renderComparisonCell(row.xero)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Comparison reflects standard entry tiers and general platform capabilities as of
+              2026; third-party trademarks belong to their respective owners.
+            </p>
+          </div>
+        </section>
+
         {/* Structured Pricing Comparison Matrix */}
         <section id="pricing" className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-14 px-6">
           <div className="max-w-7xl mx-auto space-y-6">
@@ -690,55 +1060,145 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
           </div>
         </section>
 
-        {/* FAQ & Support Desk */}
+        {/* Practical Guides (Organic SEO Content Blocks) */}
+        <section id="guides" className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-14 px-6">
+          <div className="max-w-7xl mx-auto space-y-8">
+            <div className="max-w-2xl">
+              <div className="text-xs font-semibold text-[#10B981] flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Practical Guides</span>
+              </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14243A] mt-1">
+                Accounting, Khata &amp; VAT Billing Guides for Small Businesses
+              </h2>
+              <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                Straightforward checklists for Nepali kirana stores, restaurants, wholesalers, and
+                growing service teams.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {GUIDES.map((guide) => (
+                <article
+                  key={guide.id}
+                  id={guide.id}
+                  className="bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-semibold text-[#10B981]">{guide.kicker}</div>
+                    <h3 className="font-display text-base font-bold text-[#14243A]">
+                      {guide.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{guide.summary}</p>
+                  </div>
+                  <ul className="space-y-1.5 pt-3 border-t border-[#E2E8F0] text-xs text-slate-600">
+                    {guide.points.map((pt) => (
+                      <li key={pt} className="flex items-start gap-2">
+                        <Check className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ (People Also Ask) & About / E-E-A-T Support Desk */}
         <section id="faq" className="border-t border-[#E2E8F0] bg-white py-14 px-6">
           <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-4 space-y-3">
-              <h2 className="font-display text-2xl font-bold text-[#14243A]">
-                Frequently Asked Questions
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Have questions on onboarding, VAT billing, or Pro Khata activation? Reach our Nepal
-                support desk directly.
-              </p>
-              <div className="pt-2 text-xs text-slate-600 space-y-1">
-                <div>
-                  Founder: <strong className="text-[#14243A]">Riyaz Chalise</strong>
+            <div id="about" className="lg:col-span-4 space-y-4">
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-[#10B981]">People Also Ask</div>
+                <h2 className="font-display text-2xl font-bold text-[#14243A]">
+                  Frequently Asked Questions
+                </h2>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Clear answers about voice khata, 13% VAT billing, offline sync, and Pro Khata
+                  activation in Nepal.
+                </p>
+              </div>
+
+              <div className="border border-[#E2E8F0] bg-[#F8FAFC] rounded-xl p-5 space-y-3">
+                <div className="font-display text-sm font-bold text-[#14243A]">
+                  About BolaKhata &amp; Support
                 </div>
-                <div>
-                  Contact Team:{' '}
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Founded by <strong className="text-[#14243A]">Riyaz Chalise</strong> to bring
+                  verified double-entry accounting and Nepali voice workflows to everyday businesses.
+                </p>
+                <div className="flex items-center gap-2 text-xs">
+                  <Phone className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
                   <a
-                    href="tel:9803800080"
-                    className="font-mono-tabular font-semibold text-[#10B981] hover:underline"
+                    href="tel:+9779803800080"
+                    className="font-mono-tabular font-semibold text-[#14243A] hover:text-[#10B981] hover:underline"
                   >
-                    9803800080
+                    +977-9803800080
                   </a>
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Languages: English, नेपाली (Devanagari), Romanized Nepali
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {FAQS.map((item) => (
-                <div
+            <div className="lg:col-span-8 space-y-3">
+              {FAQS.map((item, idx) => (
+                <details
                   key={item.q}
-                  className="border border-[#E2E8F0] rounded-xl p-5 bg-[#F8FAFC]/50 space-y-2"
+                  open={idx < 2}
+                  className="group border border-[#E2E8F0] rounded-xl bg-[#F8FAFC]/50 open:bg-white transition-colors"
                 >
-                  <h3 className="font-display text-sm font-bold text-[#14243A]">{item.q}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">{item.a}</p>
-                </div>
+                  <summary className="list-none flex items-center justify-between gap-4 px-5 py-4 cursor-pointer">
+                    <h3 className="font-display text-sm font-bold text-[#14243A]">{item.q}</h3>
+                    <ChevronDown
+                      className="w-4 h-4 text-slate-400 shrink-0 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <p className="px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {item.a}
+                  </p>
+                </details>
               ))}
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-6 px-6">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <span>BolKhata · AI Business Operating System · Double-Entry Accounting</span>
-          <span>
-            Founder: Riyaz Chalise · Team Support:{' '}
-            <strong className="font-mono-tabular text-[#14243A]">9803800080</strong>
-          </span>
+      <footer className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-8 px-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <div className="space-y-1">
+              <div className="font-display text-sm font-bold text-[#14243A]">
+                BolaKhata · Your Business. Your Voice.
+              </div>
+              <p className="text-xs text-slate-500">
+                Multilingual AI Voice Accounting, Credit Khata &amp; 13% VAT Billing for Nepal &amp;
+                Global SMEs.
+              </p>
+            </div>
+            <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-600">
+              <a href="#capabilities" className="hover:text-[#14243A] hover:underline">Features</a>
+              <a href="#how-it-works" className="hover:text-[#14243A] hover:underline">How It Works</a>
+              <a href="#compare" className="hover:text-[#14243A] hover:underline">Compare</a>
+              <a href="#pricing" className="hover:text-[#14243A] hover:underline">Pricing</a>
+              <a href="#guides" className="hover:text-[#14243A] hover:underline">Guides</a>
+              <a href="#faq" className="hover:text-[#14243A] hover:underline">FAQ</a>
+              <a href="#about" className="hover:text-[#14243A] hover:underline">About</a>
+              <a href="/llms.txt" className="hover:text-[#14243A] hover:underline">llms.txt</a>
+            </nav>
+          </div>
+          <div className="pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+            <span>BolaKhata · Double-Entry Accounting &amp; Offline IndexedDB Queue</span>
+            <span>
+              Founder: Riyaz Chalise · Team Support:{' '}
+              <a href="tel:+9779803800080" className="font-mono-tabular font-semibold text-[#14243A] hover:underline">
+                9803800080
+              </a>
+            </span>
+          </div>
         </div>
       </footer>
     </div>
@@ -824,7 +1284,7 @@ export const AnimatedOnboardingWizard: React.FC<WizardProps> = ({
               >
                 <div>
                   <h2 className="font-display text-2xl font-bold text-[#14243A]">
-                    Welcome to BolKhata
+                    Welcome to BolaKhata
                   </h2>
                   <p className="text-sm text-slate-600 mt-1.5">
                     Set up your business workspace in under 30 seconds. Choose your preferred
@@ -902,7 +1362,7 @@ export const AnimatedOnboardingWizard: React.FC<WizardProps> = ({
                     Tell us about your business
                   </h2>
                   <p className="text-sm text-slate-600 mt-1">
-                    BolKhata adapts categories, inventory units, and khata workflows to your trade.
+                    BolaKhata adapts categories, inventory units, and khata workflows to your trade.
                   </p>
                 </div>
 
@@ -1080,7 +1540,7 @@ export const AnimatedOnboardingWizard: React.FC<WizardProps> = ({
                     disabled={submitting || !businessName.trim()}
                     className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#10B981] hover:bg-[#0EA572] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    <span>{submitting ? 'Creating Ledger...' : 'Launch BolKhata Workspace'}</span>
+                    <span>{submitting ? 'Creating Ledger...' : 'Launch BolaKhata Workspace'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>

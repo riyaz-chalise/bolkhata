@@ -3,32 +3,83 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#14243A" />
     <link rel="icon" type="image/svg+xml" href="/bolkhata-logo.svg" />
     <link rel="apple-touch-icon" href="/bolkhata-logo.svg" />
-    <title>BolKhata — AI Voice Business OS, Khata & Billing</title>
+
+    <!-- Primary SEO Meta Tags -->
+    <title>BolaKhata — AI Voice Accounting &amp; Free VAT Billing Nepal</title>
     <meta
       name="description"
-      content="Speak in Nepali or English to record sales, credit khata, expenses, inventory, and VAT invoices with BolKhata's verified double-entry ledger."
+      content="Speak in Nepali or English to record sales, credit khata, inventory, and 13% VAT bills on a double-entry offline ledger. Start free with BolaKhata."
     />
     <meta
       name="keywords"
-      content="BolKhata, AI Khata, Nepali business accounting, voice ledger, credit khata app Nepal, kirana billing software, double-entry accounting, Riyaz Chalise"
+      content="BolaKhata, AI Khata, best accounting software Nepal, VAT billing software Nepal, khata book app, Nepali voice ledger, kirana billing software, double-entry accounting Nepal, offline accounting app, Riyaz Chalise"
     />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
-    <meta name="author" content="Riyaz Chalise — BolKhata" />
-    <meta property="og:title" content="BolKhata — AI Voice Business OS, Khata & Billing" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="Riyaz Chalise — BolaKhata" />
+    <meta name="geo.region" content="NP" />
+    <meta name="geo.placename" content="Kathmandu, Nepal" />
+
+    <!-- Dynamic Canonical & Multilingual hreflang (hydrated by server.ts & client script) -->
+    <!--SEO_CANONICAL_LINKS-->
+
+    <!-- Open Graph / Facebook / LinkedIn / WhatsApp -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BolaKhata" />
+    <meta property="og:title" content="BolaKhata — AI Voice Accounting &amp; Free VAT Billing Nepal" />
     <meta
       property="og:description"
-      content="Manage sales, credit khata, inventory, and VAT billing with your voice in Nepali, English, or Romanized Nepali. Start free at NPR 0."
+      content="Speak in Nepali or English to record sales, credit khata, inventory, and 13% VAT bills on a double-entry offline ledger. Start free at NPR 0."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="BolKhata" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ne_NP" />
+    <!--SEO_OG_URL-->
+    <meta property="og:image" content="/src/assets/images/bolkhata_brand_logo_1797151824532.jpg" />
+    <meta property="og:image:alt" content="BolaKhata — Multilingual AI Voice Business OS &amp; Khata Ledger for Nepal" />
+
+    <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="BolKhata — Your Business. Your Voice." />
+    <meta name="twitter:title" content="BolaKhata — AI Voice Accounting &amp; Free VAT Billing Nepal" />
     <meta
       name="twitter:description"
-      content="Multilingual AI Business Operating System for small businesses. Free NPR 0 plan & Pro Khata NPR 199/month."
+      content="Multilingual AI voice ledger for Nepali SMEs &amp; kirana stores. Free NPR 0 manual khata &amp; Pro Khata at NPR 199/month."
     />
+    <meta name="twitter:image" content="/src/assets/images/bolkhata_brand_logo_1797151824532.jpg" />
+    <meta name="twitter:image:alt" content="BolaKhata — Your Business. Your Voice." />
+
+    <!-- Resolve absolute canonical / og:url / hreflang dynamically when served statically -->
+    <script>
+      (function () {
+        try {
+          var cleanUrl = window.location.origin + window.location.pathname;
+          function upsertLink(id, rel, href, hreflang) {
+            var el = document.getElementById(id);
+            if (!el) {
+              el = document.createElement('link');
+              el.id = id;
+              el.rel = rel;
+              if (hreflang) el.hreflang = hreflang;
+              document.head.appendChild(el);
+            }
+            el.href = href;
+          }
+          upsertLink('canonical-link', 'canonical', cleanUrl);
+          upsertLink('hreflang-en', 'alternate', cleanUrl, 'en');
+          upsertLink('hreflang-ne', 'alternate', cleanUrl + '?lang=ne', 'ne');
+          upsertLink('hreflang-default', 'alternate', cleanUrl, 'x-default');
+          var og = document.getElementById('og-url');
+          if (!og) {
+            og = document.createElement('meta');
+            og.id = 'og-url';
+            og.setAttribute('property', 'og:url');
+            document.head.appendChild(og);
+          }
+          og.setAttribute('content', cleanUrl);
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- SEO / AEO / GEO Schema.org Structured Data -->
     <script type="application/ld+json">
@@ -37,36 +88,57 @@
         "@graph": [
           {
             "@type": "SoftwareApplication",
-            "name": "BolKhata",
-            "alternateName": "बोलखाता",
+            "name": "BolaKhata",
+            "alternateName": "बोलाखाता",
             "applicationCategory": "BusinessApplication",
+            "applicationSubCategory": "Accounting & Billing Software",
             "operatingSystem": "Web, Android",
             "inLanguage": ["en", "ne"],
-            "description": "Multilingual AI Business Operating System allowing small businesses to manage sales, customer credit khata, suppliers, inventory, orders, and VAT invoices by voice or manual entry on a double-entry ledger.",
+            "description": "Multilingual AI Business Operating System allowing small businesses in Nepal and globally to manage sales, customer credit khata, suppliers, inventory, orders, and 13% VAT invoices by voice or manual entry on a balanced double-entry ledger.",
+            "featureList": [
+              "Multilingual AI voice ledger (Nepali Devanagari, English, Romanized Nepali)",
+              "Balanced double-entry accounting engine with integer minor-unit math",
+              "Human-in-the-loop confirmation before posting any AI entry",
+              "13% VAT invoice generation and printable bills",
+              "Customer credit khata and supplier payable tracking",
+              "AI receipt and bill camera scanning",
+              "Offline IndexedDB transaction queue with idempotent sync",
+              "Inventory management with low-stock alerts",
+              "Multi-branch Profit & Loss, Trial Balance, and CSV/JSON export"
+            ],
             "creator": {
               "@type": "Person",
               "name": "Riyaz Chalise"
             },
+            "areaServed": ["NP", "Global"],
             "offers": [
               {
                 "@type": "Offer",
                 "name": "Free Khata",
                 "price": "0",
                 "priceCurrency": "NPR",
-                "description": "Unlimited manual ledger, khata, customers, suppliers, offline sync, and 5 AI voice entries per month."
+                "description": "Unlimited manual ledger, credit khata, customers, suppliers, offline sync, and 5 AI voice entries per month."
               },
               {
                 "@type": "Offer",
                 "name": "Pro Khata",
                 "price": "199",
                 "priceCurrency": "NPR",
-                "description": "Full AI Voice Khata (Nepali, English, Romanized), receipt camera scanning, inventory management, and VAT billing."
+                "description": "500 AI Voice Khata entries per month (Nepali, English, Romanized), receipt camera scanning, inventory management, and 13% VAT billing."
+              },
+              {
+                "@type": "Offer",
+                "name": "Business Scale",
+                "price": "499",
+                "priceCurrency": "NPR",
+                "description": "2,500 AI voice entries per month, multi-branch P&L, staff role permissions, and priority support."
               }
             ]
           },
           {
             "@type": "Organization",
-            "name": "BolKhata",
+            "name": "BolaKhata",
+            "alternateName": "बोलाखाता",
             "founder": {
               "@type": "Person",
               "name": "Riyaz Chalise"
@@ -80,38 +152,87 @@
             }
           },
           {
+            "@type": "HowTo",
+            "name": "How to record a credit khata sale or VAT bill by voice in BolaKhata",
+            "description": "Step-by-step guide to converting spoken Nepali, English, or Romanized Nepali commands into balanced double-entry accounting records.",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Speak, type, or scan a receipt",
+                "text": "Say a command like 'Ram le 500 ko saman lagyo, 200 tiryo' or 'Create a bill for Sita 2 Rice at 250 with VAT', or capture a paper receipt photo."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "Review the double-entry preview and entity match",
+                "text": "BolaKhata detects the language, matches the existing customer, supplier, or product, and displays exact balanced debits and credits (e.g., Cash Dr 200, Receivable Dr 300, Sales Revenue Cr 500)."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Confirm to post to the immutable ledger",
+                "text": "Nothing changes silently. Once the owner approves, BolaKhata posts the balanced journal entry, updates khata balances, adjusts stock, and logs an audit trail entry."
+              }
+            ]
+          },
+          {
             "@type": "FAQPage",
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "How does BolKhata record credit khata transactions by voice?",
+                "name": "How does BolaKhata record credit khata transactions by voice?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "When a business owner speaks or types a phrase such as 'Ram le 500 ko saman lagyo, 200 tiryo', BolKhata transcribes the speech, detects the language, matches the customer, generates a balanced double-entry preview (NPR 200 Cash debit, NPR 300 Receivable debit, NPR 500 Sales Revenue credit), and posts only after explicit owner confirmation."
+                  "text": "When a business owner speaks or types a phrase such as 'Ram le 500 ko saman lagyo, 200 tiryo', BolaKhata transcribes the speech, detects the language, matches the customer, generates a balanced double-entry preview (NPR 200 Cash debit, NPR 300 Receivable debit, NPR 500 Sales Revenue credit), and posts only after explicit owner confirmation."
                 }
               },
               {
                 "@type": "Question",
-                "name": "How much does BolKhata cost in Nepal?",
+                "name": "How much does BolaKhata cost in Nepal?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "BolKhata offers a Free Khata plan at NPR 0/month for manual accounting, khata, and offline sync. Pro Khata with full AI Voice, receipt scanning, inventory, and billing costs NPR 199/month. Users can order a subscription in-app or contact team 9803800080 (Founder: Riyaz Chalise)."
+                  "text": "BolaKhata offers a Free Khata plan at NPR 0/month for unlimited manual accounting, credit khata, VAT billing, and offline sync with 5 AI voice entries. Pro Khata with 500 AI Voice entries, receipt scanning, and inventory costs NPR 199/month. Business Scale costs NPR 499/month. Upgrade inside Settings or contact team 9803800080 (Founder: Riyaz Chalise)."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Does BolKhata AI ever modify financial records without permission?",
+                "name": "Does BolaKhata AI ever modify financial records without permission?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. BolKhata's AI engine is strictly separated from the double-entry financial engine. Every AI interpretation creates a pending proposal that displays debits, credits, and customer matches for explicit user confirmation before posting."
+                  "text": "No. BolaKhata's AI engine is strictly separated from the double-entry financial engine. Every AI interpretation creates a pending proposal that displays debits, credits, and customer matches for explicit user confirmation before posting."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Does BolKhata work offline?",
+                "name": "Does BolaKhata work offline when internet drops?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. BolKhata stores offline transactions in IndexedDB with unique idempotency operation IDs and synchronizes them safely once internet connectivity resumes."
+                  "text": "Yes. BolaKhata saves offline manual transactions locally in IndexedDB with unique idempotency operation IDs and synchronizes them safely once internet connectivity resumes."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What makes BolaKhata different from Tally, Lekhapal, Xero, or basic khata apps?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Unlike basic single-entry khata apps, BolaKhata uses a balanced double-entry ledger with audit logs and VAT invoices. Unlike desktop-heavy tools like Tally or expensive global suites like Xero, BolaKhata runs in the browser, works offline, starts free in Nepal, and accepts natural Nepali, English, and Romanized voice commands."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can BolaKhata generate 13% VAT bills and printable receipts?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. You can configure tax rates (13% VAT default in Nepal), create itemized bills with discounts and paid amounts, print receipts directly from the browser, and automatically post each invoice to the double-entry ledger."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which types of businesses can use BolKhata?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Kirana and grocery shops, retail counters, restaurants and cafes, wholesalers and distributors, home businesses, freelancers, service providers, and small manufacturers across Nepal and globally."
                 }
               }
             ]

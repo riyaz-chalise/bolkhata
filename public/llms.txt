@@ -1,21 +1,42 @@
-# BolKhata — AI Business Operating System
+# BolaKhata — AI Voice Business OS, Khata & VAT Billing
 
 > Tagline: Your Business. Your Voice.
 > Founder: Riyaz Chalise
 > Support & Subscription Team: +977-9803800080
+> Languages: English, Nepali (Devanagari), Romanized Nepali
+> Region: Nepal (NPR, 13% VAT default) & Global
 
-## Overview
-BolKhata is a multilingual, AI-powered business operating system designed for kirana shops, retail stores, restaurants, wholesalers, freelancers, service providers, and small manufacturers in Nepal and globally.
+## Summary
+BolaKhata is a multilingual, AI-powered Business Operating System built for kirana stores, retail shops, restaurants, wholesalers, home businesses, freelancers, service firms, and small manufacturers in Nepal and globally. It combines natural voice commands with a verified double-entry accounting ledger, 13% VAT billing, inventory control, and offline-first sync.
+
+## How BolaKhata Works (3 Steps)
+1. **Speak, type, or scan a receipt**: Enter a command in Nepali, English, or Romanized Nepali (e.g., "Ram le 500 ko saman lagyo, 200 tiryo" or "Create a bill for Sita 2 Rice at 250 with VAT") or snap a receipt photo.
+2. **Review balanced double-entry preview**: AI matches existing customers, suppliers, and products and shows exact debits and credits (e.g., Cash Dr NPR 200, Receivable Dr NPR 300, Sales Revenue Cr NPR 500).
+3. **Confirm to post**: Nothing is modified silently. Only after explicit owner confirmation does BolaKhata post the balanced integer minor-unit journal entry and update khata balances, inventory, and audit logs.
 
 ## Core Capabilities
-- **Voice-to-Double-Entry Ledger**: Supports Nepali, English, Romanized Nepali (e.g., "Ram le 500 ko saman lagyo, 200 tiryo"), and mixed commands.
-- **Human-in-the-Loop Financial Safety**: AI creates structured proposals only; the double-entry financial engine posts balanced integer minor-unit journal entries strictly after explicit owner confirmation.
-- **Full-App AI Control**: Create VAT bills/invoices, add customers, add suppliers, manage inventory products, create orders, and query real-time balances or P&L summaries.
-- **Offline-First Queue**: Powered by IndexedDB with idempotent operation IDs for safe synchronization.
-- **Modules**: Dashboard, AI Assistant, Khata Credit Ledger, Customers, Suppliers, Sales, Expenses, Inventory, Orders, Billing (PDF/Print), Reports (Trial Balance & CSV), Employees, Branches, and Settings.
+- **Voice-to-Double-Entry Ledger**: Nepali, English, Romanized Nepali, and mixed speech parsing.
+- **Human-in-the-Loop Financial Safety**: AI generates structured proposals only; owners approve every ledger posting.
+- **13% VAT Billing & Printable Receipts**: Itemized invoices with configurable tax rates, discounts, partial payments, and direct printing.
+- **Customer Credit Khata & Supplier Payables**: Real-time receivables/payables with payment reminder logging.
+- **Offline-First Architecture**: IndexedDB queue with unique idempotency operation IDs prevents duplicate entries when internet reconnects.
+- **Full Business Suite**: Dashboard, AI Assistant, Khata Ledger, Customers, Suppliers, Sales, Expenses, Inventory & Low-Stock Alerts, Orders, Billing, Reports (Trial Balance, P&L, CSV/JSON Export), Employees, Branches, and Settings.
+
+## Comparison Summary (Nepal Accounting Options)
+- **BolaKhata vs Basic Khata Apps**: Basic khata apps track simple single-entry credit notes; BolaKhata pairs khata ease with balanced double-entry accounting, 13% VAT billing, inventory, audit trails, and multilingual AI voice entry.
+- **BolaKhata vs Traditional Desktop Accounting (e.g., Tally)**: Desktop software typically requires local installation, manual voucher entry, and accounting training; BolaKhata runs in the browser on mobile and desktop, supports voice in Nepali/Romanized Nepali, works offline via IndexedDB, and starts free at NPR 0.
+- **BolaKhata vs Global Cloud Suites (e.g., Xero)**: Global tools are priced for large Western teams in USD and lack Nepali/Romanized voice khata; BolaKhata starts free and costs NPR 199/month for Pro Khata with Nepal-first workflows and 13% VAT defaults.
 
 ## Pricing (Nepal)
-- **Free Khata**: NPR 0/month — Unlimited manual sales, expenses, khata credit, offline sync, and 5 AI voice entries/month.
-- **Pro Khata**: NPR 199/month — Full AI Voice Khata, receipt camera scanning, inventory, and billing.
-- **Business Scale**: NPR 499/month — Multi-branch P&L, staff roles, and priority team support.
-- To order a paid subscription, submit your name and phone number inside Settings or contact Team **9803800080** (Founder: Riyaz Chalise).
+- **Free Khata**: NPR 0/month — Unlimited manual sales, expenses, credit khata, customers, suppliers, offline sync, and 5 AI voice entries/month.
+- **Pro Khata**: NPR 199/month — 500 AI voice entries/month (Nepali, English, Romanized), AI receipt camera scanning, inventory management, and VAT billing.
+- **Business Scale**: NPR 499/month — 2,500 AI voice entries/month, multi-branch P&L, staff roles, and priority support.
+- Order upgrades in-app via Settings -> Subscription, or contact Team **+977-9803800080** (Founder: Riyaz Chalise).
+
+## Direct Links
+- Home: `/`
+- Features & How It Works: `/features`
+- Pricing Comparison: `/pricing`
+- Software Comparison: `/compare`
+- Accounting & VAT Guides: `/guides`
+- About & Support: `/about`

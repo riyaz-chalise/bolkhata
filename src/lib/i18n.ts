@@ -20,7 +20,7 @@ export function formatMoney(minorAmount: number, currency = 'NPR'): string {
 
 export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
   en: {
-    brand: 'BolKhata',
+    brand: 'BolaKhata',
     tagline: 'Your Business. Your Voice.',
     dashboard: 'Dashboard',
     aiAssistant: 'AI Chat',
@@ -48,9 +48,20 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     syncNow: 'Sync Queue Now',
     upgradePlan: 'Upgrade to Pro Khata (NPR 199/mo)',
     signOut: 'Sign Out',
+    businessMode: 'Business Finance',
+    individualMode: 'Individual Finance',
+    switchMode: 'Switch Mode',
+    personalOverview: 'Overview',
+    friendsUdharo: 'Friends Udharo',
+    billSplit: 'Bill Split',
+    incomeExpense: 'Income & Expense',
+    wallets: 'Wallets',
+    budgets: 'Budgets',
+    savingsGoals: 'Savings Goals',
+    billsEmi: 'Bills & EMI',
   },
   ne: {
-    brand: 'बोलखाता',
+    brand: 'बोलाखाता',
     tagline: 'तपाईंको व्यापार। तपाईंको आवाज।',
     dashboard: 'ड्यासबोर्ड',
     aiAssistant: 'एआई च्याट',
@@ -78,6 +89,17 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     syncNow: 'अहिले सिंक गर्नुहोस्',
     upgradePlan: 'प्रो खाता लिनुहोस् (रु. १९९/महिना)',
     signOut: 'साइन आउट',
+    businessMode: 'व्यापार वित्त',
+    individualMode: 'व्यक्तिगत वित्त',
+    switchMode: 'मोड बदल्नुहोस्',
+    personalOverview: 'सारांश',
+    friendsUdharo: 'साथीभाइ उधारो',
+    billSplit: 'बिल बाँडफाँड',
+    incomeExpense: 'आम्दानी र खर्च',
+    wallets: 'वालेटहरू',
+    budgets: 'बजेट',
+    savingsGoals: 'बचत लक्ष्य',
+    billsEmi: 'बिल र EMI',
   },
 };
 

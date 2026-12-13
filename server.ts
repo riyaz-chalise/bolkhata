@@ -1,10 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from './src/db/index.ts';
+import { db, isDatabaseConfigured } from './src/db/index.ts';
 import {
   aiProposals,
   auditLogs,
@@ -102,7 +103,105 @@ app.use((req, res, next) => {
   next();
 });
 
-// Serve SEO / AEO / GEO static files (/robots.txt, /sitemap.xml, /llms.txt)
+// Dynamic origin resolver for canonical SEO / AEO / GEO URLs
+function resolvePublicBaseUrl(req: express.Request): string {
+  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured;
+  }
+  const host = (req.get('host') || 'localhost:3000').replace(/[^a-zA-Z0-9.:-]/g, '');
+  const proto = req.protocol === 'https' ? 'https' : 'http';
+  return `${proto}://${host}`;
+}
+
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+// Dynamic robots.txt with absolute sitemap URL
+app.get('/robots.txt', (req, res) => {
+  const baseUrl = resolvePublicBaseUrl(req);
+  res.type('text/plain').send(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      'Disallow: /admin',
+      '',
+      'User-agent: GPTBot',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'User-agent: OAI-SearchBot',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'User-agent: Google-Extended',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'User-agent: PerplexityBot',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'User-agent: ClaudeBot',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      'User-agent: Applebot-Extended',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${baseUrl}/sitemap.xml`,
+      '',
+    ].join('\n'),
+  );
+});
+
+// Dynamic sitemap.xml with absolute URLs & hreflang alternates
+app.get('/sitemap.xml', (req, res) => {
+  const baseUrl = resolvePublicBaseUrl(req);
+  const safeBase = escapeAttr(baseUrl);
+  const entries = [
+    { path: '/', changefreq: 'weekly', priority: '1.0', multilingual: true },
+    { path: '/features', changefreq: 'monthly', priority: '0.9', multilingual: false },
+    { path: '/pricing', changefreq: 'weekly', priority: '0.9', multilingual: false },
+    { path: '/compare', changefreq: 'monthly', priority: '0.8', multilingual: false },
+    { path: '/guides', changefreq: 'weekly', priority: '0.8', multilingual: false },
+    { path: '/about', changefreq: 'monthly', priority: '0.7', multilingual: false },
+    { path: '/llms.txt', changefreq: 'monthly', priority: '0.7', multilingual: false },
+  ];
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...entries.map((entry) => {
+      const loc = `${safeBase}${entry.path}`;
+      const alternates = entry.multilingual
+        ? [
+            `    <xhtml:link rel="alternate" hreflang="en" href="${loc}" />`,
+            `    <xhtml:link rel="alternate" hreflang="ne" href="${loc}?lang=ne" />`,
+            `    <xhtml:link rel="alternate" hreflang="x-default" href="${loc}" />`,
+          ].join('\n')
+        : '';
+      return [
+        '  <url>',
+        `    <loc>${loc}</loc>`,
+        ...(alternates ? [alternates] : []),
+        `    <changefreq>${entry.changefreq}</changefreq>`,
+        `    <priority>${entry.priority}</priority>`,
+        '  </url>',
+      ].join('\n');
+    }),
+    '</urlset>',
+  ].join('\n');
+  res.type('application/xml').send(xml);
+});
+
+// Serve SEO / AEO / GEO static files (/llms.txt, logo, verification HTML)
 app.use(express.static(path.resolve(__dirname, 'public')));
 
 const ADMIN_EMAILS = new Set(
@@ -143,7 +242,23 @@ function checkRateLimit(key: string, maxRequests: number, windowMs: number): boo
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'bolkhata-api' });
+  res.json({
+    ok: true,
+    service: 'bolkhata-api',
+    databaseConfigured: isDatabaseConfigured,
+  });
+});
+
+app.use('/api', (req, res, next) => {
+  if (!isDatabaseConfigured) {
+    res.status(503).json({
+      error:
+        'Database is not connected yet. Provision AI Studio Cloud SQL from the integrations menu to enable accounts and saved records.',
+      code: 'DATABASE_NOT_CONFIGURED',
+    });
+    return;
+  }
+  next();
 });
 
 // Current authenticated user, businesses, and DB-driven plans
@@ -1210,7 +1325,7 @@ app.post(
             address: String(payload.customerAddress || ''),
             openingBalanceMinor: openingMinor,
             currentBalanceMinor: openingMinor,
-            notes: parsed.data.notes || 'Added via BolKhata AI',
+            notes: parsed.data.notes || 'Added via BolaKhata AI',
           })
           .returning();
 
@@ -1261,7 +1376,7 @@ app.post(
             phone: String(payload.customerPhone || ''),
             openingPayableMinor: openingMinor,
             currentPayableMinor: openingMinor,
-            notes: parsed.data.notes || 'Added via BolKhata AI',
+            notes: parsed.data.notes || 'Added via BolaKhata AI',
           })
           .returning();
 
@@ -1332,7 +1447,7 @@ app.post(
                 movementType: 'in',
                 quantityDelta: initialStock,
                 referenceType: 'ai_add_product',
-                note: 'Added via BolKhata AI',
+                note: 'Added via BolaKhata AI',
               });
             }
           }
@@ -1430,7 +1545,7 @@ app.post(
             issueDate: today,
             dueDate: '',
             itemsJson: itemsMinor,
-            notes: parsed.data.notes || 'Created via BolKhata AI',
+            notes: parsed.data.notes || 'Created via BolaKhata AI',
           })
           .returning();
 
@@ -1505,7 +1620,7 @@ app.post(
               paymentStatus: 'unpaid',
               processingStatus: 'pending',
               deliveryStatus: 'pending',
-              notes: parsed.data.notes || 'Created via BolKhata AI',
+              notes: parsed.data.notes || 'Created via BolaKhata AI',
               orderDate: new Date().toISOString().slice(0, 10),
             })
             .returning();
@@ -1704,7 +1819,7 @@ app.post(
       await db.insert(notifications).values({
         businessId: ctx.access.business.id,
         title: 'Subscription Upgrade Inquiry Submitted',
-        message: `Order request for ${parsed.data.planCode === 'pro_khata' ? 'Pro Khata (NPR 199/mo)' : 'Business Scale'} sent to BolKhata Team (9803800080 · Founder: Riyaz Chalise).`,
+        message: `Order request for ${parsed.data.planCode === 'pro_khata' ? 'Pro Khata (NPR 199/mo)' : 'Business Scale'} sent to BolaKhata Team (9803800080 · Founder: Riyaz Chalise).`,
         severity: 'success',
       });
 
@@ -2014,14 +2129,39 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    const rawIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf-8')
+      : '';
+    app.use(express.static(distPath, { index: false }));
+    app.get('*', (req, res) => {
+      if (!rawIndexHtml) {
+        res.sendFile(indexHtmlPath);
+        return;
+      }
+      const baseUrl = resolvePublicBaseUrl(req);
+      const safePath = req.path.startsWith('/') ? req.path : '/';
+      const canonical = escapeAttr(`${baseUrl}${safePath}`);
+      const ogImage = escapeAttr(`${baseUrl}/src/assets/images/bolkhata_brand_logo_1797151824532.jpg`);
+      const canonicalTags = [
+        `<link id="canonical-link" rel="canonical" href="${canonical}" />`,
+        `<link id="hreflang-en" rel="alternate" hreflang="en" href="${canonical}" />`,
+        `<link id="hreflang-ne" rel="alternate" hreflang="ne" href="${canonical}?lang=ne" />`,
+        `<link id="hreflang-default" rel="alternate" hreflang="x-default" href="${canonical}" />`,
+      ].join('\n    ');
+      const hydrated = rawIndexHtml
+        .replace('<!--SEO_CANONICAL_LINKS-->', canonicalTags)
+        .replace('<!--SEO_OG_URL-->', `<meta id="og-url" property="og:url" content="${canonical}" />`)
+        .replaceAll(
+          'content="/src/assets/images/bolkhata_brand_logo_1797151824532.jpg"',
+          `content="${ogImage}"`,
+        );
+      res.type('text/html').send(hydrated);
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`BolKhata full-stack server running on http://0.0.0.0:${PORT}`);
+    console.log(`BolaKhata full-stack server running on http://0.0.0.0:${PORT}`);
   });
 }
 

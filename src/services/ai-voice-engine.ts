@@ -174,8 +174,8 @@ const RESPONSE_SCHEMA = {
   required: ['detectedLanguage', 'transcript', 'intent', 'confidence', 'summaryText'],
 };
 
-const SYSTEM_INSTRUCTION = `You are BolKhata's global full-app multilingual business assistant.
-Your job is to convert spoken or typed commands in Nepali (Devanagari), English, Romanized Nepali, or mixed Nepali-English into strict structured JSON actions across the entire BolKhata workspace.
+const SYSTEM_INSTRUCTION = `You are BolaKhata's global full-app multilingual business assistant.
+Your job is to convert spoken or typed commands in Nepali (Devanagari), English, Romanized Nepali, or mixed Nepali-English into strict structured JSON actions across the entire BolaKhata workspace.
 
 Supported Intents & Rules:
 1. NEVER fabricate names, phone numbers, amounts, dates, or products.

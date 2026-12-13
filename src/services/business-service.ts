@@ -272,7 +272,7 @@ export async function bootstrapBusinessForProfile(params: {
 
     await tx.insert(notifications).values({
       businessId: biz.id,
-      title: 'Welcome to BolKhata',
+      title: 'Welcome to BolaKhata',
       message: `${biz.name} is ready with double-entry accounting and AI Voice Khata.`,
       severity: 'success',
     });

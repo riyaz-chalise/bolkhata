@@ -287,7 +287,7 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           role="region"
-          aria-label="BolKhata Accessibility Voice and Chat Dock"
+          aria-label="BolaKhata Accessibility Voice and Chat Dock"
           className="no-print fixed bottom-4 right-4 z-40 flex items-center bg-[#14243A] text-white rounded-xl shadow-lg border border-white/15 overflow-hidden"
         >
           <button
@@ -324,7 +324,7 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: 12, scale: 0.96 }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           role="dialog"
-          aria-label="BolKhata Live Voice Call Copilot"
+          aria-label="BolaKhata Live Voice Call Copilot"
           className="no-print fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] sm:w-[410px] max-h-[82vh] bg-white border border-[#E2E8F0] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Active Call Header */}
@@ -332,7 +332,7 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
             <div className="flex items-center gap-2.5 min-w-0">
               <BolKhataAiAvatar size="sm" active={recording} thinking={processing} />
               <div className="min-w-0">
-                <div className="text-xs font-display font-bold truncate">BolKhata AI Voice Call</div>
+                <div className="text-xs font-display font-bold truncate">BolaKhata AI Voice Call</div>
                 <div className="text-[11px] text-slate-300 font-mono-tabular truncate">
                   {formatTimer(callSeconds)} · Page: {activeSectionLabel}
                 </div>

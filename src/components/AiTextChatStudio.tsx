@@ -166,7 +166,7 @@ export const AiTextChatStudio: React.FC<AiTextChatStudioProps> = ({
     <div
       className="bg-white border border-[#E2E8F0] rounded-2xl flex flex-col min-h-[calc(100vh-11rem)]"
       role="region"
-      aria-label="BolKhata Dedicated AI Text Chat"
+      aria-label="BolaKhata Dedicated AI Text Chat"
     >
       {/* Top Studio Header */}
       <div className="px-6 py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-4">
@@ -174,7 +174,7 @@ export const AiTextChatStudio: React.FC<AiTextChatStudioProps> = ({
           <BolKhataAiAvatar size="md" thinking={loading} />
           <div>
             <h1 className="font-display text-base sm:text-lg font-bold text-[#14243A]">
-              BolKhata AI Chat
+              BolaKhata AI Chat
             </h1>
             <p className="text-xs text-slate-500">
               Dedicated text workspace &amp; receipt scanner · Double-entry preview before posting
@@ -382,11 +382,11 @@ export const AiTextChatStudio: React.FC<AiTextChatStudioProps> = ({
           >
             <textarea
               rows={2}
-              aria-label="Message BolKhata AI Chat"
+              aria-label="Message BolaKhata AI Chat"
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder='Message BolKhata AI: "Ram le 500 ko saman lagyo, 200 tiryo" · "Create a VAT bill for Sita"'
+              placeholder='Message BolaKhata AI: "Ram le 500 ko saman lagyo, 200 tiryo" · "Create a VAT bill for Sita"'
               className="w-full bg-transparent text-sm text-[#172033] placeholder:text-slate-400 resize-none focus:outline-none px-1.5"
             />
 
@@ -420,7 +420,7 @@ export const AiTextChatStudio: React.FC<AiTextChatStudioProps> = ({
                 <button
                   type="submit"
                   disabled={loading || !textInput.trim()}
-                  aria-label="Send message to BolKhata AI"
+                  aria-label="Send message to BolaKhata AI"
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#14243A] hover:bg-[#1E3352] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-40"
                 >
                   <span>{loading ? 'Processing...' : 'Send'}</span>

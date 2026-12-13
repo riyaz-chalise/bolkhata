@@ -47,7 +47,7 @@ export const BolKhataAiAvatar: React.FC<BolKhataAiAvatarProps> = ({
       {!imgFailed ? (
         <img
           src={aiAvatarImg}
-          alt="BolKhata AI Avatar"
+          alt="BolaKhata AI Avatar"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className={`w-full h-full object-cover border border-[#10B981]/35 bg-[#14243A] ${SIZE_CLASSES[size]}`}
@@ -56,7 +56,7 @@ export const BolKhataAiAvatar: React.FC<BolKhataAiAvatarProps> = ({
         <svg
           viewBox="0 0 48 48"
           className={`w-full h-full bg-[#14243A] ${SIZE_CLASSES[size]}`}
-          aria-label="BolKhata AI Avatar"
+          aria-label="BolaKhata AI Avatar"
         >
           <rect width="48" height="48" rx="12" fill="#14243A" />
           <circle cx="24" cy="24" r="16" stroke="#10B981" strokeWidth="1.8" fill="none" />

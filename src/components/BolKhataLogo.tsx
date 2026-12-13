@@ -9,7 +9,7 @@ export const BolKhataLogo: React.FC<{ compact?: boolean }> = ({ compact = false 
       {!imgFailed ? (
         <img
           src={brandLogoImg}
-          alt="BolKhata Logo"
+          alt="BolaKhata Logo"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[#E2E8F0]"
@@ -43,7 +43,7 @@ export const BolKhataLogo: React.FC<{ compact?: boolean }> = ({ compact = false 
       )}
       {!compact && (
         <span className="font-display text-lg font-bold tracking-tight text-[#14243A] whitespace-nowrap">
-          BolKhata
+          BolaKhata
         </span>
       )}
     </div>
