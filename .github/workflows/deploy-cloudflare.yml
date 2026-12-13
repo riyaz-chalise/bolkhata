@@ -48,3 +48,6 @@ jobs:
           apiToken: ${{ secrets.token }}
           accountId: 8b1867509e6a5d2d90aee67b84be5204
           command: pages deploy dist --project-name=bolakhata
+
+      - name: Verify deployed API
+        run: curl --fail-with-body --retry 5 --retry-delay 5 --max-time 20 https://bolakhata.pages.dev/api/health

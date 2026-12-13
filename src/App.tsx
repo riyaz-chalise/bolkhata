@@ -173,7 +173,17 @@ function BolKhataWorkspace() {
     enabled: Boolean(user),
     queryFn: async () => {
       const res = await authFetch('/api/me');
-      if (!res.ok) throw new Error('Failed to load profile.');
+      if (!res.ok) {
+        const body: unknown = await res.json().catch(() => null);
+        const message =
+          typeof body === 'object' &&
+          body !== null &&
+          'error' in body &&
+          typeof body.error === 'string'
+            ? body.error
+            : `Profile request failed (HTTP ${res.status}).`;
+        throw new Error(message);
+      }
       return res.json();
     },
   });
@@ -310,6 +320,45 @@ function BolKhataWorkspace() {
         signingIn={signingIn}
         authError={authError}
       />
+    );
+  }
+
+  if (meQuery.isError) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] p-6">
+        <div className="max-w-xl mx-auto space-y-6">
+          <BolKhataLogo />
+          <div
+            role="alert"
+            className="bg-white border border-red-200 rounded-2xl p-6 space-y-4"
+          >
+            <h1 className="text-lg font-semibold text-[#14243A]">
+              Could not load your workspace
+            </h1>
+            <p className="text-sm text-red-700">
+              {meQuery.error instanceof Error
+                ? meQuery.error.message
+                : 'The profile request failed. Please try again.'}
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => meQuery.refetch()}
+                className="px-4 py-2 bg-[#14243A] text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => logOut()}
+                className="px-4 py-2 border border-[#E2E8F0] text-[#14243A] text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   }
 
