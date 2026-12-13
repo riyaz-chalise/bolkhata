@@ -37,7 +37,7 @@ jobs:
         with:
           apiToken: ${{ secrets.token }}
           accountId: 8b1867509e6a5d2d90aee67b84be5204
-          command: pages project create bolkhata --production-branch=main
+          command: pages project create bolakhata --production-branch=main
 
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
@@ -47,4 +47,4 @@ jobs:
         with:
           apiToken: ${{ secrets.token }}
           accountId: 8b1867509e6a5d2d90aee67b84be5204
-          command: pages deploy dist --project-name=bolkhata
+          command: pages deploy dist --project-name=bolakhata
