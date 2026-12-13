@@ -8,6 +8,7 @@ import {
   Users,
 } from 'lucide-react';
 import { BolKhataLogo } from './BolKhataLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { AppMode } from '../types/individual';
 
 interface WorkspaceModeSelectorProps {
@@ -30,10 +31,11 @@ export const WorkspaceModeSelector: React.FC<WorkspaceModeSelectorProps> = ({
       <header className="w-full bg-white border-b border-[#E2E8F0] px-6 py-3.5">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
           <BolKhataLogo />
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span className="hidden sm:inline text-xs text-slate-500 truncate max-w-[240px]">
               {userName || userEmail}
             </span>
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={onSignOut}

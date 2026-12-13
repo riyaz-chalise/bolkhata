@@ -36,19 +36,9 @@ export const signInWithGoogle = async () => {
 
 export const logOut = () => signOut(auth);
 
-const DEFAULT_REMOTE_API_URL =
-  'https://ais-pre-lmxroinskxtzsehv5ek3ts-580461171693.asia-east1.run.app';
-
 function resolveApiBaseUrl(): string {
   const explicit = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
-  if (explicit) return explicit;
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname.toLowerCase();
-    if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
-      return DEFAULT_REMOTE_API_URL;
-    }
-  }
-  return '';
+  return explicit;
 }
 
 const API_BASE_URL = resolveApiBaseUrl();

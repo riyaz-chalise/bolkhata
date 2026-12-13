@@ -3,11 +3,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   MessageSquareText,
   Mic,
-  MicOff,
   PhoneCall,
   PhoneOff,
+  Square,
   Volume2,
   VolumeX,
   X,
@@ -34,6 +36,8 @@ interface VoiceCallCopilotProps {
   onNavigate: (sec: NavSection) => void;
 }
 
+type OrbState = 'idle' | 'listening' | 'thinking' | 'speaking';
+
 export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
   open,
   onOpenChange,
@@ -48,11 +52,14 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [processing, setProcessing] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [voiceReadback, setVoiceReadback] = useState(true);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeProposal, setActiveProposal] = useState<AiProposalData | null>(null);
   const [turns, setTurns] = useState<VoiceCallTurn[]>([]);
-  const [levels, setLevels] = useState<number[]>([18, 28, 22, 34, 24, 30, 20]);
+  const [audioEnergy, setAudioEnergy] = useState(0);
+  const [levels, setLevels] = useState<number[]>([22, 34, 28, 42, 30, 36, 24]);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -61,6 +68,14 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
 
+  const orbState: OrbState = recording
+    ? 'listening'
+    : processing
+      ? 'thinking'
+      : speaking
+        ? 'speaking'
+        : 'idle';
+
   const speakAloud = useCallback(
     (text: string) => {
       if (!voiceReadback || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -68,9 +83,12 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.rate = 1.02;
+        utterance.onstart = () => setSpeaking(true);
+        utterance.onend = () => setSpeaking(false);
+        utterance.onerror = () => setSpeaking(false);
         window.speechSynthesis.speak(utterance);
       } catch {
-        // Ignore TTS unsupported browsers
+        setSpeaking(false);
       }
     },
     [voiceReadback],
@@ -89,7 +107,8 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
       audioStreamRef.current.getTracks().forEach((tr) => tr.stop());
       audioStreamRef.current = null;
     }
-    setLevels([18, 28, 22, 34, 24, 30, 20]);
+    setAudioEnergy(0);
+    setLevels([22, 34, 28, 42, 30, 36, 24]);
   }, []);
 
   const endCall = useCallback(() => {
@@ -100,13 +119,13 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
     cleanupAudioGraph();
     setRecording(false);
     setProcessing(false);
+    setSpeaking(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     onOpenChange(false);
   }, [cleanupAudioGraph, onOpenChange]);
 
-  // Global keyboard shortcuts: Alt+V or Ctrl+K toggles Voice Call, Escape ends/minimizes
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -127,7 +146,6 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, endCall, onOpenChange]);
 
-  // Live call duration counter
   useEffect(() => {
     if (!open) {
       setCallSeconds(0);
@@ -137,7 +155,6 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
     return () => clearInterval(timer);
   }, [open]);
 
-  // Active utterance timer
   useEffect(() => {
     if (!recording) {
       setRecordSeconds(0);
@@ -147,7 +164,6 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
     return () => clearInterval(timer);
   }, [recording]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       cleanupAudioGraph();
@@ -178,12 +194,14 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
         throw new Error(json.error || 'Could not process voice clip.');
       }
       setActiveProposal(json);
+      setTranscriptOpen(true);
       const summary = json.proposal.summaryText;
       if (summary) {
         speakAloud(`${summary}. Please confirm to apply.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Voice processing failed.');
+      setTranscriptOpen(true);
     } finally {
       setProcessing(false);
     }
@@ -191,28 +209,37 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
 
   const startSpeaking = async () => {
     if (processing || recording) return;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+    }
     setError(null);
     discardOnStopRef.current = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioStreamRef.current = stream;
 
-      // Real microphone waveform sampling for call UI
       try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         const ctx = new AudioCtx();
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 32;
+        analyser.fftSize = 64;
         src.connect(analyser);
         audioCtxRef.current = ctx;
 
         const data = new Uint8Array(analyser.frequencyBinCount);
         const sample = () => {
           analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 1) sum += data[i] ?? 0;
+          const avg = sum / Math.max(1, data.length);
+          setAudioEnergy(Math.min(1, avg / 110));
           const nextBars = [0, 1, 2, 3, 4, 5, 6].map((idx) => {
-            const val = data[idx] ?? 0;
-            return Math.max(16, Math.min(100, Math.round((val / 255) * 100)));
+            const val = data[idx * 2] ?? 0;
+            return Math.max(18, Math.min(100, Math.round((val / 255) * 100)));
           });
           setLevels(nextBars);
           rafRef.current = requestAnimationFrame(sample);
@@ -250,6 +277,7 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
     } catch {
       cleanupAudioGraph();
       setError('Microphone permission is required for Voice Call. You can use AI Chat to type.');
+      setTranscriptOpen(true);
     }
   };
 
@@ -276,9 +304,29 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
   const voiceLimit = plan?.voiceMonthlyLimit ?? 5;
   const voiceUsed = snapshot.business.aiVoiceUsedMonth;
 
+  const orbScale = prefersReducedMotion
+    ? 1
+    : orbState === 'listening'
+      ? 1 + audioEnergy * 0.28
+      : orbState === 'thinking'
+        ? 1.04
+        : orbState === 'speaking'
+          ? 1.08
+          : 1;
+
+  const statusHeadline =
+    orbState === 'listening'
+      ? `Listening · ${formatTimer(recordSeconds)}`
+      : orbState === 'thinking'
+        ? 'Thinking...'
+        : orbState === 'speaking'
+          ? 'Speaking...'
+          : 'Tap the orb to speak';
+
+  const lastTurn = turns[turns.length - 1];
+
   return (
     <AnimatePresence mode="wait">
-      {/* Persistent Every-Page Accessibility Dock (when call overlay is minimized) */}
       {!open ? (
         <motion.div
           key="voice-dock"
@@ -287,19 +335,18 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           role="region"
-          aria-label="BolaKhata Accessibility Voice and Chat Dock"
-          className="no-print fixed bottom-4 right-4 z-40 flex items-center bg-[#14243A] text-white rounded-xl shadow-lg border border-white/15 overflow-hidden"
+          aria-label="BolaKhata Voice Call and AI Chat Dock"
+          className="no-print fixed bottom-4 right-4 z-40 flex items-center bg-[#0F1B2D] text-white rounded-full shadow-xl border border-white/15 overflow-hidden p-1 gap-0.5"
         >
           <button
             type="button"
             onClick={() => onOpenChange(true)}
             aria-label="Start live AI Voice Call on this page (Alt+V)"
-            className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold hover:bg-[#1E3352] transition-colors cursor-pointer min-h-[44px]"
+            className="inline-flex items-center gap-2 pl-2 pr-3.5 py-2 text-xs font-semibold rounded-full bg-[#10B981] hover:bg-[#0EA572] text-white transition-colors cursor-pointer min-h-[40px]"
           >
-            <BolKhataAiAvatar size="xs" />
-            <PhoneCall className="w-3.5 h-3.5 text-[#10B981]" />
+            <PhoneCall className="w-3.5 h-3.5" />
             <span>Voice Call</span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] bg-white/10 rounded">
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] bg-black/20 rounded-full font-mono-tabular">
               Alt+V
             </kbd>
           </button>
@@ -309,9 +356,9 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
               type="button"
               onClick={() => onNavigate('ai_assistant')}
               aria-label="Open dedicated AI Text Chat page"
-              className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-200 hover:text-white hover:bg-[#1E3352] border-l border-white/15 transition-colors cursor-pointer min-h-[44px]"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer min-h-[40px]"
             >
-              <MessageSquareText className="w-4 h-4 text-slate-300" />
+              <MessageSquareText className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">AI Chat</span>
             </button>
           )}
@@ -319,235 +366,340 @@ export const VoiceCallCopilot: React.FC<VoiceCallCopilotProps> = ({
       ) : (
         <motion.div
           key="voice-dialog"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefersReducedMotion ? undefined : { opacity: 0, y: 12, scale: 0.96 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.96, y: 12 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           role="dialog"
-          aria-label="BolaKhata Live Voice Call Copilot"
-          className="no-print fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] sm:w-[410px] max-h-[82vh] bg-white border border-[#E2E8F0] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          aria-label="BolaKhata Live Voice Call"
+          className="no-print fixed inset-0 sm:inset-auto sm:bottom-5 sm:right-5 z-50 sm:w-[400px] sm:h-[640px] max-h-screen sm:max-h-[88vh] bg-[#0B1526] text-white sm:rounded-[28px] shadow-2xl border border-white/10 flex flex-col overflow-hidden"
         >
-          {/* Active Call Header */}
-          <div className="bg-[#14243A] text-white px-4 py-3 flex items-center justify-between gap-2">
+          {/* Minimal Call Top Bar */}
+          <div className="px-5 py-4 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <BolKhataAiAvatar size="sm" active={recording} thinking={processing} />
+              <BolKhataAiAvatar size="sm" active={recording || speaking} thinking={processing} />
               <div className="min-w-0">
-                <div className="text-xs font-display font-bold truncate">BolaKhata AI Voice Call</div>
-                <div className="text-[11px] text-slate-300 font-mono-tabular truncate">
-                  {formatTimer(callSeconds)} · Page: {activeSectionLabel}
+                <div className="text-xs font-display font-bold tracking-tight truncate">
+                  BolaKhata Voice
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  {formatTimer(callSeconds)} · {activeSectionLabel}
                 </div>
               </div>
             </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !voiceReadback;
-                  setVoiceReadback(next);
-                  if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                    window.speechSynthesis.cancel();
-                  }
-                }}
-                title={voiceReadback ? 'Mute spoken readback' : 'Enable spoken readback'}
-                aria-label={voiceReadback ? 'Mute spoken readback' : 'Enable spoken readback'}
-                className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-              >
-                {voiceReadback ? (
-                  <Volume2 className="w-4 h-4 text-[#10B981]" />
-                ) : (
-                  <VolumeX className="w-4 h-4" />
-                )}
-              </button>
-
-              {activeSection !== 'ai_assistant' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('ai_assistant');
-                    endCall();
-                  }}
-                  title="Switch to dedicated AI Text Chat page"
-                  aria-label="Switch to dedicated AI Text Chat page"
-                  className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-                >
-                  <MessageSquareText className="w-4 h-4" />
-                </button>
-              )}
-
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-mono-tabular text-slate-400 px-2 py-1 rounded-full bg-white/5 border border-white/10">
+                {voiceUsed}/{voiceLimit}
+              </span>
               <button
                 type="button"
                 onClick={endCall}
-                aria-label="End Voice Call"
-                className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                aria-label="Minimize call"
+                className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
-                <PhoneOff className="w-3.5 h-3.5" />
-                <span>End</span>
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="px-4 py-3.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <BolKhataAiAvatar size="md" active={recording} thinking={processing} />
-              <div className="text-xs text-slate-600 min-w-0">
-                {recording ? (
-                  <span className="font-semibold text-red-700 font-mono-tabular">
-                    Listening · {formatTimer(recordSeconds)}
-                  </span>
-                ) : processing ? (
-                  <span className="font-semibold text-[#14243A]">Understanding voice...</span>
-                ) : (
-                  <span>Tap Speak in Nepali, English, or Romanized Nepali</span>
-                )}
-              </div>
+          {/* Immersive Orb Stage */}
+          <div className="flex-1 flex flex-col items-center justify-center px-6 relative min-h-0">
+            <div className="relative flex items-center justify-center">
+              {/* Outer Ambient Rings */}
+              {!prefersReducedMotion && (
+                <>
+                  <motion.div
+                    className={`absolute rounded-full border ${
+                      orbState === 'listening'
+                        ? 'border-[#10B981]/50'
+                        : orbState === 'thinking'
+                          ? 'border-sky-400/40'
+                          : orbState === 'speaking'
+                            ? 'border-emerald-300/50'
+                            : 'border-white/10'
+                    }`}
+                    style={{ width: 210, height: 210 }}
+                    animate={
+                      orbState === 'idle'
+                        ? { scale: [1, 1.05, 1], opacity: [0.35, 0.6, 0.35] }
+                        : orbState === 'thinking'
+                          ? { rotate: 360, scale: [1, 1.08, 1], opacity: [0.4, 0.75, 0.4] }
+                          : { scale: [1, 1.16 + audioEnergy * 0.14, 1], opacity: [0.45, 0.9, 0.45] }
+                    }
+                    transition={{
+                      repeat: Infinity,
+                      duration: orbState === 'thinking' ? 2.4 : orbState === 'listening' ? 1.1 : 3.2,
+                      ease: 'easeInOut',
+                    }}
+                  />
+                  <motion.div
+                    className="absolute rounded-full blur-2xl opacity-50"
+                    style={{
+                      width: 170,
+                      height: 170,
+                      background:
+                        orbState === 'listening'
+                          ? 'radial-gradient(circle, #10B981 0%, #059669 45%, transparent 72%)'
+                          : orbState === 'thinking'
+                            ? 'radial-gradient(circle, #38BDF8 0%, #10B981 55%, transparent 75%)'
+                            : orbState === 'speaking'
+                              ? 'radial-gradient(circle, #34D399 0%, #3B82F6 60%, transparent 78%)'
+                              : 'radial-gradient(circle, #10B981 0%, #1E3352 55%, transparent 75%)',
+                    }}
+                    animate={{ scale: orbScale }}
+                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                  />
+                </>
+              )}
+
+              {/* Primary Interactive Voice Orb */}
+              <motion.button
+                type="button"
+                onClick={recording ? stopAndSendSpeaking : startSpeaking}
+                disabled={processing}
+                aria-label={recording ? 'Stop and send voice' : 'Start speaking'}
+                animate={{ scale: orbScale }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                className="relative w-36 h-36 rounded-full flex items-center justify-center shadow-2xl cursor-pointer disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                style={{
+                  background:
+                    orbState === 'listening'
+                      ? 'radial-gradient(circle at 32% 30%, #6EE7B7 0%, #10B981 42%, #064E3B 100%)'
+                      : orbState === 'thinking'
+                        ? 'radial-gradient(circle at 32% 30%, #BAE6FD 0%, #0EA5E9 45%, #1E293B 100%)'
+                        : orbState === 'speaking'
+                          ? 'radial-gradient(circle at 32% 30%, #A7F3D0 0%, #10B981 50%, #1D4ED8 100%)'
+                          : 'radial-gradient(circle at 32% 30%, #34D399 0%, #0F766E 42%, #14243A 100%)',
+                }}
+              >
+                <div className="flex items-end gap-1 h-9">
+                  {levels.map((lvl, idx) => (
+                    <span
+                      key={idx}
+                      className="w-1.5 rounded-full bg-white/90 transition-all duration-100"
+                      style={{
+                        height: `${
+                          orbState === 'listening'
+                            ? Math.max(20, lvl)
+                            : orbState === 'thinking'
+                              ? idx % 2 === 0
+                                ? 55
+                                : 32
+                              : orbState === 'speaking'
+                                ? 30 + ((idx * 17) % 55)
+                                : 26
+                        }%`,
+                      }}
+                    />
+                  ))}
+                </div>
+              </motion.button>
             </div>
 
-            <div className="flex items-end gap-1 h-7 shrink-0" aria-hidden="true">
-              {levels.map((lvl, idx) => (
-                <div
-                  key={idx}
-                  className={`w-1 rounded-sm transition-all duration-100 ${
-                    recording ? 'bg-[#10B981]' : 'bg-slate-300'
-                  }`}
-                  style={{ height: `${recording ? lvl : 22}%` }}
-                />
-              ))}
+            {/* Crisp Live Status Caption */}
+            <div className="mt-8 text-center space-y-1.5 max-w-xs">
+              <div className="font-display text-base font-bold text-white tracking-tight">
+                {statusHeadline}
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {orbState === 'listening'
+                  ? 'Tap orb or stop when finished. Nepali, English & Romanized supported.'
+                  : orbState === 'thinking'
+                    ? 'Matching entities and preparing verified double-entry preview...'
+                    : lastTurn
+                      ? lastTurn.reply
+                      : 'Try: “Ram le 500 ko saman lagyo, 200 tiryo” or “Open reports”'}
+              </p>
             </div>
-          </div>
-
-          {/* Scrollable Voice Transcripts + Confirmation Card */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {turns.length === 0 && !activeProposal && (
-              <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3.5 text-xs text-slate-600 space-y-1.5">
-                <div className="font-semibold text-[#14243A]">Hands-free examples you can say:</div>
-                <div>• &ldquo;Ram le 500 ko saman lagyo, 200 tiryo&rdquo;</div>
-                <div>• &ldquo;Create a bill for Sita 2 Rice at 250 with VAT&rdquo;</div>
-                <div>• &ldquo;Open inventory&rdquo; or &ldquo;Add customer Hari 9841223344&rdquo;</div>
-              </div>
-            )}
-
-            {turns.map((turn) => (
-              <div key={turn.id} className="space-y-1.5 text-xs">
-                <div className="flex justify-end">
-                  <div className="bg-[#14243A] text-white px-3 py-1.5 rounded-xl rounded-tr-sm max-w-[88%]">
-                    {turn.spoken}
-                  </div>
-                </div>
-                <div className="bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 rounded-xl rounded-tl-sm flex items-center justify-between gap-2">
-                  <span className="text-[#172033] font-medium">{turn.reply}</span>
-                  {turn.navigateTo && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(turn.navigateTo!)}
-                      className="inline-flex items-center gap-0.5 text-[#10B981] font-semibold shrink-0 cursor-pointer"
-                    >
-                      <span>Open</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
 
             {error && (
               <div
                 role="alert"
-                className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2"
+                className="mt-4 w-full max-w-xs p-2.5 rounded-xl bg-red-950/70 border border-red-400/30 text-xs text-red-200 flex items-center gap-2"
               >
-                <AlertCircle className="w-4 h-4 shrink-0" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
                 <span>{error}</span>
               </div>
             )}
 
-            {activeProposal && (
-              <ProposalConfirmationCard
-                businessId={snapshot.business.id}
-                currency={snapshot.business.currency}
-                businessName={snapshot.business.name}
-                activeProposal={activeProposal}
-                compact
-                onConfirmed={async ({
-                  proposalId,
-                  promptUsed,
-                  replyMessage,
-                  navigateTo,
-                  shouldNavigate,
-                }) => {
-                  setTurns((prev) => [
-                    ...prev.slice(-4),
-                    {
-                      id: proposalId,
-                      spoken: promptUsed,
-                      reply: replyMessage,
-                      navigateTo,
-                    },
-                  ]);
-                  setActiveProposal(null);
-                  speakAloud(replyMessage);
-                  await onRefresh();
-                  if (shouldNavigate && navigateTo) {
-                    onNavigate(navigateTo);
-                  }
-                }}
-                onDiscarded={() => setActiveProposal(null)}
-                onError={(msg) => setError(msg)}
-              />
+            {/* Transcript / Proposal Expand Pill */}
+            {(turns.length > 0 || activeProposal) && (
+              <button
+                type="button"
+                onClick={() => setTranscriptOpen((v) => !v)}
+                className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-medium text-slate-200 cursor-pointer"
+              >
+                <span>
+                  {activeProposal
+                    ? 'Review Confirmation Card'
+                    : transcriptOpen
+                      ? 'Hide Transcript'
+                      : `Show Transcript (${turns.length})`}
+                </span>
+                {transcriptOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
+              </button>
             )}
           </div>
 
-          {/* Ergonomic Accessible Call Footer */}
-          <div className="p-3.5 bg-white border-t border-[#E2E8F0] space-y-2">
-            <div className="flex items-center gap-2">
-              {recording ? (
-                <>
+          {/* Slide-Up Transcript & Proposal Drawer */}
+          <AnimatePresence>
+            {transcriptOpen && (turns.length > 0 || activeProposal) && (
+              <motion.div
+                initial={{ y: 24, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 24, opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className="max-h-[55%] overflow-y-auto bg-white text-[#172033] rounded-t-3xl p-4 space-y-3 border-t border-white/20"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-display font-bold text-[#14243A]">
+                    Call Transcript
+                  </span>
                   <button
                     type="button"
-                    onClick={cancelSpeaking}
-                    aria-label="Cancel current recording"
-                    className="px-3 py-3 rounded-xl border border-[#E2E8F0] text-slate-600 hover:text-red-600 text-xs font-semibold cursor-pointer min-h-[48px]"
+                    onClick={() => setTranscriptOpen(false)}
+                    className="text-xs text-slate-500 hover:text-[#14243A] cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    Hide
                   </button>
-                  <button
-                    type="button"
-                    onClick={stopAndSendSpeaking}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors cursor-pointer min-h-[48px]"
-                  >
-                    <MicOff className="w-4 h-4" />
-                    <span>Stop &amp; Send ({formatTimer(recordSeconds)})</span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={startSpeaking}
-                  disabled={processing}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#10B981] hover:bg-[#0EA572] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 min-h-[48px]"
-                >
-                  <Mic className="w-4 h-4" />
-                  <span>{processing ? 'Interpreting Audio...' : 'Tap to Speak'}</span>
-                </button>
-              )}
-            </div>
+                </div>
 
-            <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
-              <span className="font-mono-tabular">
-                Voice Quota: <strong className="text-[#14243A]">{voiceUsed}</strong>/{voiceLimit}
-              </span>
-              {activeSection !== 'ai_assistant' && (
+                {activeProposal && (
+                  <ProposalConfirmationCard
+                    businessId={snapshot.business.id}
+                    currency={snapshot.business.currency}
+                    businessName={snapshot.business.name}
+                    activeProposal={activeProposal}
+                    compact
+                    onConfirmed={async ({
+                      proposalId,
+                      promptUsed,
+                      replyMessage,
+                      navigateTo,
+                      shouldNavigate,
+                    }) => {
+                      setTurns((prev) => [
+                        ...prev.slice(-6),
+                        { id: proposalId, spoken: promptUsed, reply: replyMessage, navigateTo },
+                      ]);
+                      setActiveProposal(null);
+                      speakAloud(replyMessage);
+                      await onRefresh();
+                      if (shouldNavigate && navigateTo) {
+                        onNavigate(navigateTo);
+                      }
+                    }}
+                    onDiscarded={() => setActiveProposal(null)}
+                    onError={(msg) => setError(msg)}
+                  />
+                )}
+
+                {turns
+                  .slice()
+                  .reverse()
+                  .map((turn) => (
+                    <div key={turn.id} className="space-y-1.5 text-xs">
+                      <div className="flex justify-end">
+                        <div className="bg-[#14243A] text-white px-3 py-1.5 rounded-2xl rounded-tr-sm max-w-[88%]">
+                          {turn.spoken}
+                        </div>
+                      </div>
+                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 rounded-2xl rounded-tl-sm flex items-center justify-between gap-2">
+                        <span className="text-[#172033] font-medium">{turn.reply}</span>
+                        {turn.navigateTo && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(turn.navigateTo!)}
+                            className="inline-flex items-center gap-0.5 text-[#10B981] font-semibold shrink-0 cursor-pointer"
+                          >
+                            <span>Open</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Circular ChatGPT-Style Call Action Dock */}
+          <div className="px-6 py-5 bg-[#08101E] border-t border-white/10 flex items-center justify-around gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !voiceReadback;
+                setVoiceReadback(next);
+                if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                  window.speechSynthesis.cancel();
+                  setSpeaking(false);
+                }
+              }}
+              title={voiceReadback ? 'Mute voice reply' : 'Enable voice reply'}
+              aria-label={voiceReadback ? 'Mute voice reply' : 'Enable voice reply'}
+              className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                voiceReadback
+                  ? 'bg-white/10 hover:bg-white/20 text-[#10B981]'
+                  : 'bg-white/10 hover:bg-white/20 text-slate-400'
+              }`}
+            >
+              {voiceReadback ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+            </button>
+
+            {recording ? (
+              <button
+                type="button"
+                onClick={cancelSpeaking}
+                aria-label="Cancel utterance"
+                className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            ) : (
+              activeSection !== 'ai_assistant' && (
                 <button
                   type="button"
                   onClick={() => {
                     onNavigate('ai_assistant');
                     endCall();
                   }}
-                  className="text-[#14243A] font-semibold hover:underline cursor-pointer"
+                  title="Switch to AI Chat"
+                  aria-label="Switch to AI Text Chat"
+                  className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer"
                 >
-                  Need to type or scan receipt? Open AI Chat
+                  <MessageSquareText className="w-5 h-5" />
                 </button>
+              )
+            )}
+
+            <button
+              type="button"
+              onClick={recording ? stopAndSendSpeaking : startSpeaking}
+              disabled={processing}
+              aria-label={recording ? 'Stop and send recording' : 'Tap to speak'}
+              className={`w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg transition-transform active:scale-95 cursor-pointer disabled:opacity-50 ${
+                recording ? 'bg-amber-500 hover:bg-amber-600' : 'bg-[#10B981] hover:bg-[#0EA572]'
+              }`}
+            >
+              {recording ? (
+                <Square className="w-5 h-5 fill-current" />
+              ) : (
+                <Mic className="w-6 h-6" />
               )}
-            </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={endCall}
+              aria-label="End Voice Call"
+              className="w-12 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center cursor-pointer"
+            >
+              <PhoneOff className="w-5 h-5" />
+            </button>
           </div>
         </motion.div>
       )}

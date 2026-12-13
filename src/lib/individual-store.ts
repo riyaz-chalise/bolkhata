@@ -4,6 +4,7 @@ import type {
   IndividualWorkspaceData,
   ParsedPersonalCommand,
   PaymentMethod,
+  RoastTemplate,
   UdharoEntry,
   UdharoType,
   WalletAccount,
@@ -30,6 +31,8 @@ export const INCOME_CATEGORIES = [
   'Freelance & Side Income',
   'Business Profit',
   'Allowance / Family',
+  'Pathao / inDrive Ride',
+  'Content Payout',
   'Cashback & Refund',
   'Gift',
   'Investment / Interest',
@@ -57,6 +60,40 @@ const DEFAULT_WALLETS: WalletAccount[] = [
 const MODE_KEY_PREFIX = 'bolkhata_mode_v1:';
 const PENDING_MODE_KEY = 'bolkhata_pending_mode_v1';
 const DATA_KEY_PREFIX = 'bolkhata_individual_v1:';
+const REFERRAL_KEY = 'bolkhata_pending_ref_v1';
+
+export function getPendingReferralCode(): string | null {
+  try {
+    const val = localStorage.getItem(REFERRAL_KEY);
+    return val && /^[A-Z0-9_-]{3,24}$/i.test(val) ? val.toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setPendingReferralCode(code: string | null): void {
+  try {
+    if (code && /^[A-Z0-9_-]{3,24}$/i.test(code.trim())) {
+      localStorage.setItem(REFERRAL_KEY, code.trim().toUpperCase());
+    } else {
+      localStorage.removeItem(REFERRAL_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function generateReferralCode(seed: string): string {
+  const clean = seed
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 6) || 'SQUAD';
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 9999;
+  }
+  return `${clean}${String(hash).padStart(4, '0')}`;
+}
 
 export function getTodayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -121,11 +158,23 @@ export function createEmptyIndividualData(
   language: 'en' | 'ne' = 'en',
 ): IndividualWorkspaceData {
   return {
-    version: 1,
+    version: 2,
     settings: {
       displayName,
       currency: 'NPR',
       language,
+      theme: 'dark',
+      persona: 'chill_dai',
+      qrImageDataUrl: '',
+      paymentHandle: '',
+      monthlySafeBudgetMinor: 1500000, // NPR 15,000 default editable
+      streakCount: 0,
+      lastLogDate: '',
+      xpPoints: 0,
+      referralCode: generateReferralCode(displayName),
+      referredBy: getPendingReferralCode() ?? '',
+      bonusAiCredits: 0,
+      voiceLogsCount: 0,
     },
     wallets: DEFAULT_WALLETS.map((w) => ({ ...w })),
     friends: [],
@@ -144,15 +193,35 @@ export function loadIndividualData(
 ): IndividualWorkspaceData {
   try {
     const raw = localStorage.getItem(`${DATA_KEY_PREFIX}${uid}`);
-    if (!raw) return createEmptyIndividualData(displayName);
+    if (!raw) {
+      const fresh = createEmptyIndividualData(displayName);
+      fresh.settings.referralCode = generateReferralCode(`${displayName}_${uid.slice(0, 6)}`);
+      return fresh;
+    }
     const parsed = JSON.parse(raw) as Partial<IndividualWorkspaceData>;
     const empty = createEmptyIndividualData(displayName);
     return {
-      version: 1,
+      version: 2,
       settings: {
         displayName: parsed.settings?.displayName || displayName,
         currency: parsed.settings?.currency || 'NPR',
         language: parsed.settings?.language === 'ne' ? 'ne' : 'en',
+        theme: parsed.settings?.theme === 'light' ? 'light' : 'dark',
+        persona: parsed.settings?.persona === 'smart_munim' ? 'smart_munim' : 'chill_dai',
+        qrImageDataUrl: typeof parsed.settings?.qrImageDataUrl === 'string' ? parsed.settings.qrImageDataUrl : '',
+        paymentHandle: typeof parsed.settings?.paymentHandle === 'string' ? parsed.settings.paymentHandle : '',
+        monthlySafeBudgetMinor:
+          typeof parsed.settings?.monthlySafeBudgetMinor === 'number' && parsed.settings.monthlySafeBudgetMinor > 0
+            ? parsed.settings.monthlySafeBudgetMinor
+            : 1500000,
+        streakCount: typeof parsed.settings?.streakCount === 'number' ? parsed.settings.streakCount : 0,
+        lastLogDate: typeof parsed.settings?.lastLogDate === 'string' ? parsed.settings.lastLogDate : '',
+        xpPoints: typeof parsed.settings?.xpPoints === 'number' ? parsed.settings.xpPoints : 0,
+        referralCode:
+          parsed.settings?.referralCode || generateReferralCode(`${displayName}_${uid.slice(0, 6)}`),
+        referredBy: parsed.settings?.referredBy || getPendingReferralCode() || '',
+        bonusAiCredits: typeof parsed.settings?.bonusAiCredits === 'number' ? parsed.settings.bonusAiCredits : 0,
+        voiceLogsCount: typeof parsed.settings?.voiceLogsCount === 'number' ? parsed.settings.voiceLogsCount : 0,
       },
       wallets:
         Array.isArray(parsed.wallets) && parsed.wallets.length > 0
@@ -493,8 +562,9 @@ export function exportCsvFile(filename: string, rows: Array<Array<string | numbe
     .map((row) =>
       row
         .map((cell) => {
-          const str = String(cell ?? '');
-          return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+          const raw = String(cell ?? '');
+          const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+          return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
         })
         .join(','),
     )
@@ -517,3 +587,337 @@ export function exportJsonFile(filename: string, data: unknown): void {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// ============================================================================
+// NEO-NEPAL SOCIAL, ROAST CARDS & GAMIFICATION HELPERS
+// ============================================================================
+
+export const FRIEND_EMOJI_OPTIONS = ['😎', '🤓', '🧑‍🍳', '🛵', '⚽', '🎧', '☕', '🍜', '🎮', '📚', '🏠', '🫶'];
+
+export const GOAL_PRESETS = [
+  { name: 'Mustang Trip', emoji: '🏔️', targetMajor: 25000 },
+  { name: 'New Phone', emoji: '📱', targetMajor: 45000 },
+  { name: 'Gaming Gear', emoji: '🎮', targetMajor: 18000 },
+  { name: 'Concert Ticket', emoji: '🎤', targetMajor: 4000 },
+];
+
+export const ROOMMATE_SPLIT_PRESETS = [
+  { title: 'Wi-Fi Bill', emoji: '📶', suggestedMajor: 1500 },
+  { title: 'Water Jar (Jars)', emoji: '💧', suggestedMajor: 300 },
+  { title: 'Electricity (Bijuli)', emoji: '⚡', suggestedMajor: 1200 },
+  { title: 'Groceries / Tarkari', emoji: '🛒', suggestedMajor: 2000 },
+  { title: 'Chiya & Momo', emoji: '🥟', suggestedMajor: 600 },
+  { title: 'Futsal Court', emoji: '⚽', suggestedMajor: 1500 },
+];
+
+export const DEFAULT_ROAST_TEMPLATES: RoastTemplate[] = [
+  {
+    id: 'polite_shopkeeper',
+    tone: 'polite_shopkeeper',
+    title: 'Polite Reminder',
+    nepaliCopy: 'Namaste {NAME} ji, {AMOUNT} ko hisab baki cha hai. Samaya milera eSewa/Khalti gardinu hola, dhanyabad!',
+    englishCopy: 'Hey {NAME}, just a friendly reminder for {AMOUNT}. Whenever you are free, feel free to settle via QR. Thanks!',
+    bgStart: '#0F172A',
+    bgEnd: '#1E293B',
+    accent: '#10B981',
+    badgeText: 'Polite Reminder',
+  },
+  {
+    id: 'funny_bro',
+    tone: 'funny_bro',
+    title: 'Funny Bro',
+    nepaliCopy: 'Bhai {NAME}, tyo asti ko {AMOUNT} birsiyau ki kya ho? Momo khada ta sabai bhanda chado thiyau ta!',
+    englishCopy: 'Bro {NAME}, forgot about that {AMOUNT}? Funny how you moved fast when the momo plate arrived!',
+    bgStart: '#181028',
+    bgEnd: '#2A1845',
+    accent: '#F59E0B',
+    badgeText: 'Bro Tax Due',
+  },
+  {
+    id: 'savage_genz',
+    tone: 'savage_genz',
+    title: 'Savage Gen Z Roast',
+    nepaliCopy: 'RIP mero patience! {NAME}, {AMOUNT} ajhai pending cha. Reel pathauna bhanda agadi eSewa pathau hai bestie.',
+    englishCopy: 'POV: {NAME} still owes {AMOUNT} while posting café stories. Send the QR before sending another reel!',
+    bgStart: '#1A0A16',
+    bgEnd: '#3B0F26',
+    accent: '#F43F5E',
+    badgeText: 'Udharo Alert',
+  },
+  {
+    id: 'gen_alpha_gaming',
+    tone: 'gen_alpha_gaming',
+    title: 'Gaming & Brainrot',
+    nepaliCopy: '-999 Aura {NAME}! {AMOUNT} ko udharo clear gara ani +500 Squad XP kamaau. No cap, scan QR now.',
+    englishCopy: '-999 Aura detected for {NAME}. Clear your {AMOUNT} quest right now to restore squad respect. Scan QR below.',
+    bgStart: '#0B0914',
+    bgEnd: '#161B3A',
+    accent: '#6366F1',
+    badgeText: 'Side Quest: Pay Up',
+  },
+];
+
+export interface XpLevelInfo {
+  level: number;
+  title: string;
+  currentXp: number;
+  nextLevelXp: number;
+  progressPct: number;
+}
+
+const XP_LEVELS = [
+  { min: 0, title: 'Chiya Rookie' },
+  { min: 100, title: 'Momo Saver' },
+  { min: 250, title: 'Khata Ninja' },
+  { min: 500, title: 'Hostel Legend' },
+  { min: 900, title: 'Campus Boss' },
+  { min: 1500, title: 'Bachat Champion' },
+  { min: 2500, title: 'Crorepati Boss' },
+];
+
+export function computeXpLevel(xp: number): XpLevelInfo {
+  const safeXp = Math.max(0, Math.floor(xp || 0));
+  let idx = 0;
+  for (let i = 0; i < XP_LEVELS.length; i++) {
+    if (safeXp >= XP_LEVELS[i].min) idx = i;
+  }
+  const current = XP_LEVELS[idx];
+  const next = XP_LEVELS[idx + 1];
+  if (!next) {
+    return {
+      level: idx + 1,
+      title: current.title,
+      currentXp: safeXp,
+      nextLevelXp: current.min,
+      progressPct: 100,
+    };
+  }
+  const span = Math.max(1, next.min - current.min);
+  const progressPct = Math.min(100, Math.max(0, Math.round(((safeXp - current.min) / span) * 100)));
+  return {
+    level: idx + 1,
+    title: current.title,
+    currentXp: safeXp,
+    nextLevelXp: next.min,
+    progressPct,
+  };
+}
+
+export function bumpStreakAndXp(
+  data: IndividualWorkspaceData,
+  xpGain = 15,
+  isVoiceLog = false,
+): IndividualWorkspaceData {
+  const today = getTodayIso();
+  const yesterdayDate = new Date();
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterday = yesterdayDate.toISOString().slice(0, 10);
+
+  const prevLast = data.settings.lastLogDate || '';
+  const prevStreak = data.settings.streakCount || 0;
+  let nextStreak = prevStreak;
+
+  if (prevLast === today) {
+    nextStreak = Math.max(1, prevStreak);
+  } else if (prevLast === yesterday) {
+    nextStreak = prevStreak + 1;
+  } else {
+    nextStreak = 1;
+  }
+
+  return {
+    ...data,
+    settings: {
+      ...data.settings,
+      streakCount: nextStreak,
+      lastLogDate: today,
+      xpPoints: (data.settings.xpPoints || 0) + xpGain,
+      voiceLogsCount: (data.settings.voiceLogsCount || 0) + (isVoiceLog ? 1 : 0),
+    },
+  };
+}
+
+export interface SafeBatteryMetrics {
+  monthlyLimitMinor: number;
+  monthSpentMinor: number;
+  todaySpentMinor: number;
+  remainingMonthMinor: number;
+  daysLeftInMonth: number;
+  dailySafeMinor: number;
+  batteryPct: number;
+  statusLabel: string;
+  coachLine: string;
+  tone: 'healthy' | 'caution' | 'critical';
+}
+
+export function computeSafeToSpendBattery(data: IndividualWorkspaceData): SafeBatteryMetrics {
+  const now = new Date();
+  const monthKey = now.toISOString().slice(0, 7);
+  const today = now.toISOString().slice(0, 10);
+  const totalDaysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysLeftInMonth = Math.max(1, totalDaysInMonth - now.getDate() + 1);
+
+  const monthIncomeMinor = data.transactions
+    .filter((t) => t.type === 'income' && t.date.startsWith(monthKey))
+    .reduce((s, t) => s + t.amountMinor, 0);
+  const monthSpentMinor = data.transactions
+    .filter((t) => t.type === 'expense' && t.date.startsWith(monthKey))
+    .reduce((s, t) => s + t.amountMinor, 0);
+  const todaySpentMinor = data.transactions
+    .filter((t) => t.type === 'expense' && t.date === today)
+    .reduce((s, t) => s + t.amountMinor, 0);
+
+  const budgetSumMinor = data.budgets.reduce((s, b) => s + b.monthlyLimitMinor, 0);
+  const monthlyLimitMinor =
+    budgetSumMinor > 0
+      ? budgetSumMinor
+      : monthIncomeMinor > 0
+        ? monthIncomeMinor
+        : data.settings.monthlySafeBudgetMinor || 1500000;
+
+  const remainingMonthMinor = monthlyLimitMinor - monthSpentMinor;
+  const dailySafeMinor = Math.max(0, Math.floor(remainingMonthMinor / daysLeftInMonth));
+  const rawPct = monthlyLimitMinor > 0 ? Math.round((remainingMonthMinor / monthlyLimitMinor) * 100) : 0;
+  const batteryPct = Math.max(0, Math.min(100, rawPct));
+  const safeMajor = Math.round(dailySafeMinor / 100);
+  const currency = data.settings.currency || 'NPR';
+
+  if (batteryPct <= 15 || remainingMonthMinor <= 0) {
+    return {
+      monthlyLimitMinor,
+      monthSpentMinor,
+      todaySpentMinor,
+      remainingMonthMinor,
+      daysLeftInMonth,
+      dailySafeMinor,
+      batteryPct,
+      statusLabel: 'Low Battery',
+      coachLine: `Red zone! Yo mahina tight cha — aaj extra kharcha rokera rakhau.`,
+      tone: 'critical',
+    };
+  }
+  if (batteryPct <= 45) {
+    return {
+      monthlyLimitMinor,
+      monthSpentMinor,
+      todaySpentMinor,
+      remainingMonthMinor,
+      daysLeftInMonth,
+      dailySafeMinor,
+      batteryPct,
+      statusLabel: 'Careful Mode',
+      coachLine: `Aaja ${currency} ${safeMajor.toLocaleString()} matra kharcha gara, natra mahina ko end ma dry huncha!`,
+      tone: 'caution',
+    };
+  }
+  return {
+    monthlyLimitMinor,
+    monthSpentMinor,
+    todaySpentMinor,
+    remainingMonthMinor,
+    daysLeftInMonth,
+    dailySafeMinor,
+    batteryPct,
+    statusLabel: 'Chill Zone',
+    coachLine: `Safe to spend ${currency} ${safeMajor.toLocaleString()} today across ${daysLeftInMonth} days left.`,
+    tone: 'healthy',
+  };
+}
+
+/**
+ * Offline One-Breath Multi-Router: splits compound sentences like
+ * "Mero chiya 100, lunch 350, ani Roshan le 500 udharo lagyo"
+ * and detects quick voice group splits like
+ * "Aaja futsal ko 1500 maile tire, Roshan, Sita ra ma thiyau"
+ */
+export function parseMultiBreathPersonalCommand(
+  rawInput: string,
+  friends: FriendContact[],
+): ParsedPersonalCommand[] {
+  const raw = rawInput.trim();
+  if (!raw) return [];
+  const lower = raw.toLowerCase();
+
+  // Detect group bill split intent
+  const splitTrigger = /(split|bhag|jana|thiyau|khako|bata|divide|futsal|trip|dinner|momo|chiya)/i.test(lower);
+  const amountMatch = raw.match(/(\d+(?:,\d{3})*(?:\.\d{1,2})?)/);
+  const mentionsMultiple =
+    /(,| ra | and |\/)/i.test(raw) && /(maile|ma|i paid|tire|khako|thiyau|split|bhag)/i.test(lower);
+
+  if (splitTrigger && amountMatch && mentionsMultiple) {
+    const totalMajor = parseFloat(amountMatch[1].replace(/,/g, ''));
+    if (totalMajor > 0) {
+      const matchedFriends = friends.filter((f) => lower.includes(f.name.toLowerCase())).map((f) => f.name);
+      // Also pick capitalized names like Roshan, Sita, Aarav not already matched
+      const stopwords = new Set(['Aaja', 'Mero', 'Maile', 'Rs', 'NPR', 'Chiya', 'Momo', 'Futsal', 'Split', 'And', 'The', 'For', 'Paid', 'Via', 'Cash', 'Bank', 'Esewa', 'Khalti', 'Fonepay', 'Card', 'Hami', 'Trip', 'Dinner', 'Lunch', 'Wifi', 'Rent', 'Water', 'Room']);
+      const capMatches = raw.match(/\b[A-Z][a-z]{2,}\b/g) || [];
+      for (const word of capMatches) {
+        if (!stopwords.has(word) && !matchedFriends.some((n) => n.toLowerCase() === word.toLowerCase())) {
+          matchedFriends.push(word);
+        }
+      }
+      if (matchedFriends.length >= 1) {
+        let title = 'Group Split';
+        if (/futsal/i.test(lower)) title = 'Futsal';
+        else if (/momo/i.test(lower) && /chiya|tea/i.test(lower)) title = 'Chiya & Momo';
+        else if (/momo/i.test(lower)) title = 'Momo';
+        else if (/chiya|tea|coffee/i.test(lower)) title = 'Chiya';
+        else if (/dinner/i.test(lower)) title = 'Dinner';
+        else if (/lunch/i.test(lower)) title = 'Lunch';
+        else if (/wifi|internet/i.test(lower)) title = 'Wi-Fi Bill';
+        else if (/trip/i.test(lower)) title = 'Trip';
+        else if (/rent|room/i.test(lower)) title = 'Room Rent';
+
+        let method: PaymentMethod = 'cash';
+        if (lower.includes('esewa')) method = 'esewa';
+        else if (lower.includes('khalti')) method = 'khalti';
+        else if (lower.includes('fonepay')) method = 'fonepay';
+        else if (lower.includes('bank')) method = 'bank';
+
+        const includesMe = /(maile|ma |me |i paid|thiyau)/i.test(lower) || true;
+        const headcount = matchedFriends.length + (includesMe ? 1 : 0);
+        return [
+          {
+            kind: 'split',
+            rawText: raw,
+            splitTitle: title,
+            amountMinor: toMinor(totalMajor),
+            participantNames: matchedFriends,
+            includesMe,
+            method,
+            date: getTodayIso(),
+            note: raw,
+            summary: `Split "${title}" · ${totalMajor.toFixed(0)} across ${headcount} people (You + ${matchedFriends.join(', ')})`,
+          },
+        ];
+      }
+    }
+  }
+
+  // Otherwise split compound sentence into clauses on ", ", " ani ", " and ", " ra " when multiple numbers exist
+  const numberCount = (raw.match(/\d+(?:,\d{3})*(?:\.\d{1,2})?/g) || []).length;
+  if (numberCount >= 2) {
+    const parts = raw
+      .split(/\s*(?:,|;|\bani\b|\band\b|\bplus\b)\s*/i)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0 && /\d/.test(p));
+    const parsedParts: ParsedPersonalCommand[] = [];
+    for (const part of parts) {
+      const cmd = parsePersonalCommand(part, friends);
+      if (cmd) {
+        if (/\b(pasal|shop|store|stock|wholesale|inventory|dudh|sugar|rice|supplier)\b/i.test(part)) {
+          cmd.targetMode = 'business_note';
+          cmd.summary = `[Shop Note] ${cmd.summary}`;
+        } else {
+          cmd.targetMode = 'personal';
+        }
+        parsedParts.push(cmd);
+      }
+    }
+    if (parsedParts.length > 0) return parsedParts;
+  }
+
+  const single = parsePersonalCommand(raw, friends);
+  return single ? [single] : [];
+}
+

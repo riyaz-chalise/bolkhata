@@ -41,6 +41,8 @@ import {
 } from './src/services/business-service.ts';
 import { toMinorUnits } from './src/services/financial-engine.ts';
 import {
+  GeminiNotConfiguredError,
+  interpretIndividualWithGemini,
   processAudioWithGemini,
   processReceiptImageWithGemini,
   processVoiceTextWithGemini,
@@ -79,17 +81,10 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
     const cleanOrigin = origin.replace(/\/+$/, '');
-    const isCloudflareOrigin = /^https:\/\/[a-z0-9-]+\.(pages|workers)\.dev$/i.test(cleanOrigin);
-    const isFirebaseHostingOrigin = /^https:\/\/[a-z0-9-]+\.(web\.app|firebaseapp\.com)$/i.test(
-      cleanOrigin,
-    );
-    const isLocalDev = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
-    if (
-      ALLOWED_ORIGINS.has(cleanOrigin) ||
-      isCloudflareOrigin ||
-      isFirebaseHostingOrigin ||
-      isLocalDev
-    ) {
+    const isLocalDev =
+      process.env.NODE_ENV !== 'production' &&
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
+    if (ALLOWED_ORIGINS.has(cleanOrigin) || isLocalDev) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
@@ -227,10 +222,16 @@ const requireAdmin = (
   next();
 };
 
-// Simple sliding-window rate limiter per user/IP
+// Simple sliding-window rate limiter per user/IP with bounded map pruning
 const rateBucket = new Map<string, { count: number; resetAt: number }>();
+const MAX_RATE_BUCKET_KEYS = 5000;
 function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
+  if (rateBucket.size > MAX_RATE_BUCKET_KEYS) {
+    for (const [k, v] of rateBucket) {
+      if (v.resetAt <= now) rateBucket.delete(k);
+    }
+  }
   const entry = rateBucket.get(key);
   if (!entry || entry.resetAt <= now) {
     rateBucket.set(key, { count: 1, resetAt: now + windowMs });
@@ -241,12 +242,399 @@ function checkRateLimit(key: string, maxRequests: number, windowMs: number): boo
   return true;
 }
 
+const ALLOWED_AUDIO_MIME_PREFIXES = ['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/aac', 'audio/x-m4a'];
+const ALLOWED_IMAGE_MIME_PREFIXES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+
+function isAllowedMime(mime: string | undefined, prefixes: string[]): boolean {
+  if (!mime) return true;
+  const clean = mime.toLowerCase().split(';')[0].trim();
+  return prefixes.includes(clean);
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'bolkhata-api',
     databaseConfigured: isDatabaseConfigured,
+    aiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
   });
+});
+
+// Stateless Individual Finance & Friends Udharo AI (works even before SQL DB is connected)
+const IndividualAiRequestSchema = z.object({
+  mode: z.enum(['text', 'audio', 'image']).default('text'),
+  text: z.string().max(2000).optional(),
+  base64Data: z.string().max(8_000_000).optional(),
+  mimeType: z.string().max(80).optional(),
+  context: z.object({
+    currency: z.string().min(3).max(6).default('NPR'),
+    persona: z.enum(['chill_dai', 'smart_munim']).optional().default('chill_dai'),
+    streakCount: z.number().int().nonnegative().max(10000).optional().default(0),
+    dailySafeMinor: z.number().finite().optional().default(0),
+    friends: z
+      .array(z.object({ name: z.string().max(120), netMinor: z.number().finite() }))
+      .max(60)
+      .default([]),
+    monthlyIncomeMinor: z.number().finite().default(0),
+    monthlyExpenseMinor: z.number().finite().default(0),
+    totalLeniMinor: z.number().finite().default(0),
+    totalDeniMinor: z.number().finite().default(0),
+  }),
+});
+
+const FREE_DAILY_AI_LIMIT = 5;
+const dailyFreeAiMap = new Map<string, { date: string; count: number }>();
+
+function getDailyQuotaStatus(key: string): { date: string; used: number; remaining: number; limit: number } {
+  const today = new Date().toISOString().slice(0, 10);
+  const rec = dailyFreeAiMap.get(key);
+  const used = rec && rec.date === today ? rec.count : 0;
+  return {
+    date: today,
+    used,
+    remaining: Math.max(0, FREE_DAILY_AI_LIMIT - used),
+    limit: FREE_DAILY_AI_LIMIT,
+  };
+}
+
+function consumeDailyFreeQuota(key: string): { allowed: boolean; date: string; used: number; remaining: number; limit: number } {
+  const today = new Date().toISOString().slice(0, 10);
+  if (dailyFreeAiMap.size > 5000) {
+    for (const [k, v] of dailyFreeAiMap.entries()) {
+      if (v.date !== today) dailyFreeAiMap.delete(k);
+    }
+  }
+  const existing = dailyFreeAiMap.get(key);
+  const currentCount = existing && existing.date === today ? existing.count : 0;
+  if (currentCount >= FREE_DAILY_AI_LIMIT) {
+    return { allowed: false, date: today, used: currentCount, remaining: 0, limit: FREE_DAILY_AI_LIMIT };
+  }
+  const nextCount = currentCount + 1;
+  dailyFreeAiMap.set(key, { date: today, count: nextCount });
+  return {
+    allowed: true,
+    date: today,
+    used: nextCount,
+    remaining: Math.max(0, FREE_DAILY_AI_LIMIT - nextCount),
+    limit: FREE_DAILY_AI_LIMIT,
+  };
+}
+
+app.get('/api/ai/individual/quota', requireAuth, (req: AuthRequest, res) => {
+  res.json({ dailyQuota: getDailyQuotaStatus(`free:${req.user!.uid}`) });
+});
+
+app.post('/api/ai/individual', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    if (!checkRateLimit(`ind-ai:${req.user!.uid}`, 30, 60_000)) {
+      res.status(429).json({ error: 'Too many AI requests. Please wait a moment.' });
+      return;
+    }
+    const parsed = IndividualAiRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid AI request payload.' });
+      return;
+    }
+    if (parsed.data.mode === 'text' && !parsed.data.text?.trim()) {
+      res.status(400).json({ error: 'Please type a message.' });
+      return;
+    }
+    if (parsed.data.mode === 'audio') {
+      if (!parsed.data.base64Data) {
+        res.status(400).json({ error: 'Audio recording data is required.' });
+        return;
+      }
+      if (!isAllowedMime(parsed.data.mimeType, ALLOWED_AUDIO_MIME_PREFIXES)) {
+        res.status(400).json({ error: 'Unsupported audio format.' });
+        return;
+      }
+    }
+    if (parsed.data.mode === 'image') {
+      if (!parsed.data.base64Data) {
+        res.status(400).json({ error: 'Screenshot or receipt image is required.' });
+        return;
+      }
+      if (!isAllowedMime(parsed.data.mimeType, ALLOWED_IMAGE_MIME_PREFIXES)) {
+        res.status(400).json({ error: 'Unsupported image format. Upload PNG, JPEG, or WebP.' });
+        return;
+      }
+    }
+
+    const quotaKey = `free:${req.user!.uid}`;
+    const quotaCheck = getDailyQuotaStatus(quotaKey);
+    if (quotaCheck.remaining <= 0) {
+      res.status(429).json({
+        error: `Daily Free AI quota (${FREE_DAILY_AI_LIMIT}/${FREE_DAILY_AI_LIMIT}) reached for today. Come back tomorrow, use offline quick parsing, or upgrade to Pro Khata (NPR 199/mo).`,
+        code: 'DAILY_QUOTA_REACHED',
+        dailyQuota: quotaCheck,
+      });
+      return;
+    }
+
+    const result = await interpretIndividualWithGemini(
+      {
+        mode: parsed.data.mode,
+        text: parsed.data.text?.trim(),
+        base64Data: parsed.data.base64Data,
+        mimeType: parsed.data.mimeType,
+      },
+      parsed.data.context,
+    );
+    const updatedQuota = consumeDailyFreeQuota(quotaKey);
+    res.json({
+      result,
+      dailyQuota: {
+        date: updatedQuota.date,
+        used: updatedQuota.used,
+        remaining: updatedQuota.remaining,
+        limit: updatedQuota.limit,
+      },
+    });
+  } catch (error) {
+    if (error instanceof GeminiNotConfiguredError) {
+      res.status(503).json({
+        error: error.message,
+        code: 'AI_NOT_CONFIGURED',
+      });
+      return;
+    }
+    console.error('Error in POST /api/ai/individual:', error);
+    res.status(500).json({
+      error: 'Could not reach AI right now. You can continue using quick local parsing offline.',
+      code: 'AI_UPSTREAM_ERROR',
+    });
+  }
+});
+
+// ============================================================================
+// PUBLIC "NO-APP-NEEDED" GROUP SPLIT LINKS & ROAST TEMPLATES
+// ============================================================================
+interface PublicSplitRecord {
+  slug: string;
+  creatorUid: string;
+  title: string;
+  currency: string;
+  totalMinor: number;
+  paidByName: string;
+  paymentHandle: string;
+  qrImageDataUrl: string;
+  date: string;
+  note: string;
+  referralCode: string;
+  participants: Array<{ id: string; name: string; shareMinor: number; paid: boolean }>;
+  createdAt: string;
+}
+
+const publicSplitsMap = new Map<string, PublicSplitRecord>();
+const MAX_PUBLIC_SPLITS = 2000;
+
+function makeShortSlug(): string {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let slug = '';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  for (let i = 0; i < 8; i++) {
+    slug += chars[bytes[i] % chars.length];
+  }
+  return slug;
+}
+
+function isSafeQrDataUrl(url?: string): boolean {
+  if (!url) return true;
+  if (url.length > 1_200_000) return false;
+  return /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(url);
+}
+
+const CreatePublicSplitSchema = z.object({
+  title: z.string().min(1).max(120),
+  currency: z.string().min(3).max(6).default('NPR'),
+  totalMinor: z.number().int().positive().max(1_000_000_000),
+  paidByName: z.string().min(1).max(80),
+  paymentHandle: z.string().max(80).optional().default(''),
+  qrImageDataUrl: z.string().max(1_200_000).optional().default(''),
+  date: z.string().max(20).optional().default(''),
+  note: z.string().max(300).optional().default(''),
+  referralCode: z.string().max(32).optional().default(''),
+  participants: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        name: z.string().min(1).max(80),
+        shareMinor: z.number().int().nonnegative().max(1_000_000_000),
+        paid: z.boolean().optional().default(false),
+      }),
+    )
+    .min(1)
+    .max(40),
+});
+
+app.post('/api/splits', requireAuth, (req: AuthRequest, res) => {
+  if (!checkRateLimit(`split-create:${req.user!.uid}`, 20, 60_000)) {
+    res.status(429).json({ error: 'Too many split links created. Please wait a minute.' });
+    return;
+  }
+  const parsed = CreatePublicSplitSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid split details.' });
+    return;
+  }
+  if (!isSafeQrDataUrl(parsed.data.qrImageDataUrl)) {
+    res.status(400).json({ error: 'QR image must be a valid PNG, JPEG, or WebP under 1MB.' });
+    return;
+  }
+  if (publicSplitsMap.size >= MAX_PUBLIC_SPLITS) {
+    const oldestKey = publicSplitsMap.keys().next().value;
+    if (oldestKey) publicSplitsMap.delete(oldestKey);
+  }
+  let slug = makeShortSlug();
+  while (publicSplitsMap.has(slug)) slug = makeShortSlug();
+
+  const record: PublicSplitRecord = {
+    slug,
+    creatorUid: req.user!.uid,
+    title: parsed.data.title.trim(),
+    currency: parsed.data.currency,
+    totalMinor: parsed.data.totalMinor,
+    paidByName: parsed.data.paidByName.trim(),
+    paymentHandle: parsed.data.paymentHandle.trim(),
+    qrImageDataUrl: parsed.data.qrImageDataUrl,
+    date: parsed.data.date || new Date().toISOString().slice(0, 10),
+    note: parsed.data.note.trim(),
+    referralCode: parsed.data.referralCode.trim(),
+    participants: parsed.data.participants.map((p) => ({
+      id: p.id,
+      name: p.name.trim(),
+      shareMinor: p.shareMinor,
+      paid: Boolean(p.paid || p.id === 'me'),
+    })),
+    createdAt: new Date().toISOString(),
+  };
+  publicSplitsMap.set(slug, record);
+  const { creatorUid: _ignore, ...publicView } = record;
+  res.status(201).json({ slug, split: publicView });
+});
+
+app.get('/api/splits/:slug', (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!/^[a-z0-9]{4,16}$/.test(slug)) {
+    res.status(400).json({ error: 'Invalid split link.' });
+    return;
+  }
+  const record = publicSplitsMap.get(slug);
+  if (!record) {
+    res.status(404).json({ error: 'This split link was not found or has expired.' });
+    return;
+  }
+  const { creatorUid: _ignore, ...publicView } = record;
+  res.json({ split: publicView });
+});
+
+app.post('/api/splits/:slug/mark-paid', (req, res) => {
+  const ip = req.ip || 'anon';
+  if (!checkRateLimit(`split-pay:${ip}`, 30, 60_000)) {
+    res.status(429).json({ error: 'Too many updates. Please wait a moment.' });
+    return;
+  }
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  const record = publicSplitsMap.get(slug);
+  if (!record) {
+    res.status(404).json({ error: 'Split link not found.' });
+    return;
+  }
+  const parsed = z
+    .object({ participantId: z.string().min(1).max(64), paid: z.boolean().default(true) })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid participant update.' });
+    return;
+  }
+  const target = record.participants.find((p) => p.id === parsed.data.participantId);
+  if (!target) {
+    res.status(404).json({ error: 'Participant not found on this split.' });
+    return;
+  }
+  target.paid = parsed.data.paid;
+  const { creatorUid: _ignore, ...publicView } = record;
+  res.json({ split: publicView });
+});
+
+// Editable Roast Card Templates (CMS-ready for Founder Admin)
+const activeRoastTemplates = [
+  {
+    id: 'polite_shopkeeper',
+    tone: 'polite_shopkeeper',
+    title: 'Polite Reminder',
+    nepaliCopy: 'Namaste {NAME} ji, {AMOUNT} ko hisab baki cha hai. Samaya milera eSewa/Khalti gardinu hola, dhanyabad!',
+    englishCopy: 'Hey {NAME}, just a friendly reminder for {AMOUNT}. Whenever you are free, feel free to settle via QR. Thanks!',
+    bgStart: '#0F172A',
+    bgEnd: '#1E293B',
+    accent: '#10B981',
+    badgeText: 'Polite Reminder',
+    isActive: true,
+  },
+  {
+    id: 'funny_bro',
+    tone: 'funny_bro',
+    title: 'Funny Bro',
+    nepaliCopy: 'Bhai {NAME}, tyo asti ko {AMOUNT} birsiyau ki kya ho? Momo khada ta sabai bhanda chado thiyau ta!',
+    englishCopy: 'Bro {NAME}, forgot about that {AMOUNT}? Funny how you moved fast when the momo plate arrived!',
+    bgStart: '#181028',
+    bgEnd: '#2A1845',
+    accent: '#F59E0B',
+    badgeText: 'Bro Tax Due',
+    isActive: true,
+  },
+  {
+    id: 'savage_genz',
+    tone: 'savage_genz',
+    title: 'Savage Gen Z Roast',
+    nepaliCopy: 'RIP mero patience! {NAME}, {AMOUNT} ajhai pending cha. Reel pathauna bhanda agadi eSewa pathau hai bestie.',
+    englishCopy: 'POV: {NAME} still owes {AMOUNT} while posting café stories. Send the QR before sending another reel!',
+    bgStart: '#1A0A16',
+    bgEnd: '#3B0F26',
+    accent: '#F43F5E',
+    badgeText: 'Udharo Alert',
+    isActive: true,
+  },
+  {
+    id: 'gen_alpha_gaming',
+    tone: 'gen_alpha_gaming',
+    title: 'Gaming & Brainrot',
+    nepaliCopy: '-999 Aura {NAME}! {AMOUNT} ko udharo clear gara ani +500 Squad XP kamaau. No cap, scan QR now.',
+    englishCopy: '-999 Aura detected for {NAME}. Clear your {AMOUNT} quest right now to restore squad respect. Scan QR below.',
+    bgStart: '#0B0914',
+    bgEnd: '#161B3A',
+    accent: '#6366F1',
+    badgeText: 'Side Quest: Pay Up',
+    isActive: true,
+  },
+];
+
+app.get('/api/roast-templates', (_req, res) => {
+  res.json({ templates: activeRoastTemplates.filter((tpl) => tpl.isActive) });
+});
+
+app.patch('/api/admin/roast-templates/:id', requireAuth, requireAdmin, (req, res) => {
+  const target = activeRoastTemplates.find((tpl) => tpl.id === req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'Template not found.' });
+    return;
+  }
+  const parsed = z
+    .object({
+      title: z.string().min(2).max(60).optional(),
+      nepaliCopy: z.string().min(5).max(300).optional(),
+      englishCopy: z.string().min(5).max(300).optional(),
+      badgeText: z.string().min(2).max(40).optional(),
+      isActive: z.boolean().optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid template update.' });
+    return;
+  }
+  Object.assign(target, parsed.data);
+  res.json({ template: target });
 });
 
 app.use('/api', (req, res, next) => {
@@ -1044,11 +1432,30 @@ app.post('/api/businesses/:businessId/employees', requireAuth, async (req: AuthR
       return;
     }
 
+    let branchIdToUse = ctx.access.membership.branchId ?? null;
+    if (parsed.data.branchId) {
+      const [validBranch] = await db
+        .select({ id: branches.id })
+        .from(branches)
+        .where(
+          and(
+            eq(branches.id, parsed.data.branchId),
+            eq(branches.businessId, ctx.access.business.id),
+          ),
+        )
+        .limit(1);
+      if (!validBranch) {
+        res.status(400).json({ error: 'Selected branch does not belong to this business.' });
+        return;
+      }
+      branchIdToUse = validBranch.id;
+    }
+
     const [employee] = await db
       .insert(employees)
       .values({
         businessId: ctx.access.business.id,
-        branchId: parsed.data.branchId ?? ctx.access.membership.branchId ?? null,
+        branchId: branchIdToUse,
         fullName: parsed.data.fullName.trim(),
         phone: parsed.data.phone.trim(),
         email: parsed.data.email.trim(),
@@ -1126,13 +1533,25 @@ app.post('/api/businesses/:businessId/ai/interpret', requireAuth, async (req: Au
       .where(eq(subscriptionPlans.code, ctx.access.business.subscriptionTier))
       .limit(1);
 
-    const limit = plan?.voiceMonthlyLimit ?? 5;
-    if (ctx.access.business.aiVoiceUsedMonth >= limit) {
-      res.status(402).json({
-        error: `Monthly AI Voice quota (${limit} entries) reached on ${plan?.name ?? 'Free'} plan. Upgrade to Pro Khata (NPR 199/mo) to unlock 500 AI voice entries.`,
-        code: 'QUOTA_EXCEEDED',
-      });
-      return;
+    if (ctx.access.business.subscriptionTier === 'free') {
+      const bizDaily = consumeDailyFreeQuota(`biz-free:${ctx.access.business.id}`);
+      if (!bizDaily.allowed) {
+        res.status(402).json({
+          error: `Daily Free AI quota (${FREE_DAILY_AI_LIMIT}/${FREE_DAILY_AI_LIMIT}) reached for today. Come back tomorrow or upgrade to Pro Khata (NPR 199/mo) for 500 monthly AI entries.`,
+          code: 'QUOTA_EXCEEDED',
+          dailyQuota: bizDaily,
+        });
+        return;
+      }
+    } else {
+      const limit = plan?.voiceMonthlyLimit ?? 500;
+      if (ctx.access.business.aiVoiceUsedMonth >= limit) {
+        res.status(402).json({
+          error: `Monthly AI Voice quota (${limit} entries) reached on ${plan?.name ?? 'Pro'} plan. Upgrade to Business Scale (NPR 499/mo) for 2,500 monthly entries.`,
+          code: 'QUOTA_EXCEEDED',
+        });
+        return;
+      }
     }
 
     const [bizCustomers, bizSuppliers, bizProducts] = await Promise.all([
@@ -1175,12 +1594,20 @@ app.post('/api/businesses/:businessId/ai/interpret', requireAuth, async (req: Au
     if (parsed.data.mode === 'text' && parsed.data.text) {
       result = await processVoiceTextWithGemini(parsed.data.text, voiceContext);
     } else if (parsed.data.mode === 'audio' && parsed.data.base64Data) {
+      if (!isAllowedMime(parsed.data.mimeType, ALLOWED_AUDIO_MIME_PREFIXES)) {
+        res.status(400).json({ error: 'Unsupported audio format.' });
+        return;
+      }
       result = await processAudioWithGemini(
         parsed.data.base64Data,
         parsed.data.mimeType || 'audio/webm',
         voiceContext,
       );
     } else if (parsed.data.mode === 'receipt' && parsed.data.base64Data) {
+      if (!isAllowedMime(parsed.data.mimeType, ALLOWED_IMAGE_MIME_PREFIXES)) {
+        res.status(400).json({ error: 'Unsupported image format. Use JPEG, PNG, or WebP.' });
+        return;
+      }
       result = await processReceiptImageWithGemini(
         parsed.data.base64Data,
         parsed.data.mimeType || 'image/jpeg',
@@ -1220,7 +1647,7 @@ app.post('/api/businesses/:businessId/ai/interpret', requireAuth, async (req: Au
 
     await db
       .update(businesses)
-      .set({ aiVoiceUsedMonth: ctx.access.business.aiVoiceUsedMonth + 1 })
+      .set({ aiVoiceUsedMonth: sql`${businesses.aiVoiceUsedMonth} + 1` })
       .where(eq(businesses.id, ctx.access.business.id));
 
     res.status(201).json({
@@ -1231,6 +1658,13 @@ app.post('/api/businesses/:businessId/ai/interpret', requireAuth, async (req: Au
       matchedProducts: result.matchedProducts,
     });
   } catch (error) {
+    if (error instanceof GeminiNotConfiguredError) {
+      res.status(503).json({
+        error: error.message,
+        code: 'AI_NOT_CONFIGURED',
+      });
+      return;
+    }
     console.error('Error in AI interpret:', error);
     res.status(500).json({
       error: 'AI voice engine could not process this request right now. Please try typing or manual entry.',
@@ -1255,6 +1689,7 @@ app.post(
   '/api/businesses/:businessId/ai/proposals/:proposalId/confirm',
   requireAuth,
   async (req: AuthRequest, res) => {
+    let claimedProposalId: string | null = null;
     try {
       const ctx = await requireBusinessAccess(req, res);
       if (!ctx) return;
@@ -1263,28 +1698,31 @@ app.post(
         return;
       }
 
+      // Atomically claim the proposal so double-clicks cannot create duplicate customers/orders/bills
       const [proposal] = await db
-        .select()
-        .from(aiProposals)
+        .update(aiProposals)
+        .set({ status: 'confirmed', updatedAt: new Date() })
         .where(
           and(
             eq(aiProposals.id, req.params.proposalId),
             eq(aiProposals.businessId, ctx.access.business.id),
+            eq(aiProposals.status, 'pending_confirmation'),
           ),
         )
-        .limit(1);
+        .returning();
 
       if (!proposal) {
-        res.status(404).json({ error: 'Proposal not found.' });
+        res.status(409).json({ error: 'Proposal not found or has already been processed.' });
         return;
       }
-      if (proposal.status !== 'pending_confirmation') {
-        res.status(400).json({ error: 'Proposal has already been processed.' });
-        return;
-      }
+      claimedProposalId = proposal.id;
 
       const parsed = ConfirmProposalSchema.safeParse(req.body);
       if (!parsed.success) {
+        await db
+          .update(aiProposals)
+          .set({ status: 'pending_confirmation', updatedAt: new Date() })
+          .where(eq(aiProposals.id, proposal.id));
         res.status(400).json({ error: 'Invalid confirmation parameters.' });
         return;
       }
@@ -1743,10 +2181,22 @@ app.post(
         })
         .where(eq(aiProposals.id, proposal.id));
 
+      claimedProposalId = null;
       res.json({ posted, proposalId: proposal.id });
     } catch (error) {
+      if (claimedProposalId) {
+        await db
+          .update(aiProposals)
+          .set({ status: 'pending_confirmation', updatedAt: new Date() })
+          .where(eq(aiProposals.id, claimedProposalId))
+          .catch(() => {});
+      }
       console.error('Error confirming proposal:', error);
-      res.status(500).json({ error: 'Failed to confirm and post AI proposal.' });
+      const isValidationErr =
+        error instanceof Error && error.message.startsWith('Amount must');
+      res.status(isValidationErr ? 400 : 500).json({
+        error: isValidationErr ? error.message : 'Failed to confirm and post AI proposal.',
+      });
     }
   },
 );
@@ -2142,7 +2592,7 @@ async function startServer() {
       const baseUrl = resolvePublicBaseUrl(req);
       const safePath = req.path.startsWith('/') ? req.path : '/';
       const canonical = escapeAttr(`${baseUrl}${safePath}`);
-      const ogImage = escapeAttr(`${baseUrl}/src/assets/images/bolkhata_brand_logo_1797151824532.jpg`);
+      const ogImage = escapeAttr(`${baseUrl}/bolkhata-logo.svg`);
       const canonicalTags = [
         `<link id="canonical-link" rel="canonical" href="${canonical}" />`,
         `<link id="hreflang-en" rel="alternate" hreflang="en" href="${canonical}" />`,
@@ -2159,6 +2609,20 @@ async function startServer() {
       res.type('text/html').send(hydrated);
     });
   }
+
+  // Safe JSON parse / unexpected error handler (no stack trace leaks)
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Malformed JSON request body.' });
+      return;
+    }
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    console.error('Unhandled server error:', err);
+    res.status(500).json({ error: 'Unexpected server error.' });
+  });
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`BolaKhata full-stack server running on http://0.0.0.0:${PORT}`);

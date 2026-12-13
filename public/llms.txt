@@ -28,7 +28,7 @@ BolaKhata is a multilingual, AI-powered Business Operating System built for kira
 - **BolaKhata vs Global Cloud Suites (e.g., Xero)**: Global tools are priced for large Western teams in USD and lack Nepali/Romanized voice khata; BolaKhata starts free and costs NPR 199/month for Pro Khata with Nepal-first workflows and 13% VAT defaults.
 
 ## Pricing (Nepal)
-- **Free Khata**: NPR 0/month — Unlimited manual sales, expenses, credit khata, customers, suppliers, offline sync, and 5 AI voice entries/month.
+- **Free Khata**: NPR 0/month — Unlimited manual sales, expenses, credit khata, customers, suppliers, offline sync, and 5 AI voice entries/day.
 - **Pro Khata**: NPR 199/month — 500 AI voice entries/month (Nepali, English, Romanized), AI receipt camera scanning, inventory management, and VAT billing.
 - **Business Scale**: NPR 499/month — 2,500 AI voice entries/month, multi-branch P&L, staff roles, and priority support.
 - Order upgrades in-app via Settings -> Subscription, or contact Team **+977-9803800080** (Founder: Riyaz Chalise).

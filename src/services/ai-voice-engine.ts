@@ -1,14 +1,31 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+export class GeminiNotConfiguredError extends Error {
+  constructor() {
+    super('Gemini AI is not configured on this server yet. Please set GEMINI_API_KEY in Settings > Secrets.');
+    this.name = 'GeminiNotConfiguredError';
+  }
+}
+
+let cachedAi: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new GeminiNotConfiguredError();
+  }
+  if (!cachedAi) {
+    cachedAi = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedAi;
+}
 
 export const VoiceIntentEnum = z.enum([
   'record_sale',
@@ -257,7 +274,7 @@ Known Products: ${context.products.slice(0, 30).map((p) => `${p.name} (${p.selli
 
 User Command: "${inputText}"`;
 
-  const response = await ai.models.generateContent({
+  const response = await getGeminiClient().models.generateContent({
     model: 'gemini-4-hydrogen',
     contents: contextPrompt,
     config: {
@@ -282,7 +299,7 @@ Business: ${context.businessName} (Currency: ${context.currency})
 Known Customers: ${context.customers.slice(0, 30).map((c) => c.name).join(', ') || 'None yet'}
 Known Suppliers: ${context.suppliers.slice(0, 20).map((s) => s.name).join(', ') || 'None yet'}`;
 
-  const response = await ai.models.generateContent({
+  const response = await getGeminiClient().models.generateContent({
     model: 'gemini-4-hydrogen',
     contents: {
       parts: [
@@ -315,7 +332,7 @@ export async function processReceiptImageWithGemini(
   const prompt = `Scan this receipt or bill image for ${context.businessName} (Currency: ${context.currency}).
 Extract merchant/supplier or customer name, line items, total amount, and whether it looks like an expense/purchase bill or a sales invoice. Never fabricate unreadable numbers—ask for clarification if blurry.`;
 
-  const response = await ai.models.generateContent({
+  const response = await getGeminiClient().models.generateContent({
     model: 'gemini-4-hydrogen',
     contents: {
       parts: [
@@ -338,4 +355,161 @@ Extract merchant/supplier or customer name, line items, total amount, and whethe
   const rawJson = (response.text ?? '{}').trim();
   const parsed = AiProposalPayloadSchema.parse(JSON.parse(rawJson));
   return matchEntitiesAgainstBusiness(parsed, context);
+}
+
+// ============================================================================
+// INDIVIDUAL FINANCE & FRIENDS UDHARO AI (Stateless — works without SQL DB)
+// ============================================================================
+
+export const IndividualActionItemSchema = z.object({
+  kind: z.enum(['udharo', 'tx', 'split']),
+  targetMode: z.enum(['personal', 'business_note']).optional().default('personal'),
+  friendName: z.string().nullable().optional(),
+  udharoType: z.enum(['lent', 'borrowed', 'returned_in', 'returned_out']).nullable().optional(),
+  txType: z.enum(['income', 'expense']).nullable().optional(),
+  category: z.string().nullable().optional(),
+  amountMajor: z.number().positive(),
+  method: z.enum(['cash', 'bank', 'esewa', 'khalti', 'fonepay', 'card']).default('cash'),
+  splitTitle: z.string().nullable().optional(),
+  participantNames: z.array(z.string()).nullable().optional(),
+  summary: z.string().nullable().optional(),
+});
+
+export const IndividualAiResponseSchema = z.object({
+  kind: z.enum(['udharo', 'tx', 'split', 'multi', 'advice']),
+  replyText: z.string(),
+  detectedLanguage: z.enum(['nepali', 'english', 'romanized_nepali', 'mixed']).default('english'),
+  friendName: z.string().nullable().optional(),
+  udharoType: z.enum(['lent', 'borrowed', 'returned_in', 'returned_out']).nullable().optional(),
+  txType: z.enum(['income', 'expense']).nullable().optional(),
+  category: z.string().nullable().optional(),
+  amountMajor: z.number().nonnegative().nullable().optional(),
+  method: z.enum(['cash', 'bank', 'esewa', 'khalti', 'fonepay', 'card']).default('cash'),
+  summary: z.string().nullable().optional(),
+  actions: z.array(IndividualActionItemSchema).nullable().optional(),
+});
+
+export type IndividualAiResponse = z.infer<typeof IndividualAiResponseSchema>;
+
+const INDIVIDUAL_ACTION_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    kind: { type: Type.STRING, description: 'udharo | tx | split' },
+    targetMode: { type: Type.STRING, description: 'personal | business_note' },
+    friendName: { type: Type.STRING, nullable: true },
+    udharoType: { type: Type.STRING, nullable: true, description: 'lent | borrowed | returned_in | returned_out' },
+    txType: { type: Type.STRING, nullable: true, description: 'income | expense' },
+    category: { type: Type.STRING, nullable: true },
+    amountMajor: { type: Type.NUMBER },
+    method: { type: Type.STRING, description: 'cash | bank | esewa | khalti | fonepay | card' },
+    splitTitle: { type: Type.STRING, nullable: true },
+    participantNames: { type: Type.ARRAY, items: { type: Type.STRING }, nullable: true },
+    summary: { type: Type.STRING, nullable: true },
+  },
+  required: ['kind', 'amountMajor'],
+};
+
+const INDIVIDUAL_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    kind: { type: Type.STRING, description: 'udharo | tx | split | multi | advice' },
+    replyText: {
+      type: Type.STRING,
+      description: 'Crisp, lively assistant reply matching the active persona and user language.',
+    },
+    detectedLanguage: { type: Type.STRING, description: 'nepali | english | romanized_nepali | mixed' },
+    friendName: { type: Type.STRING, nullable: true },
+    udharoType: { type: Type.STRING, nullable: true, description: 'lent | borrowed | returned_in | returned_out' },
+    txType: { type: Type.STRING, nullable: true, description: 'income | expense' },
+    category: { type: Type.STRING, nullable: true },
+    amountMajor: { type: Type.NUMBER, nullable: true },
+    method: { type: Type.STRING, description: 'cash | bank | esewa | khalti | fonepay | card' },
+    summary: { type: Type.STRING, nullable: true },
+    actions: { type: Type.ARRAY, items: INDIVIDUAL_ACTION_SCHEMA, nullable: true },
+  },
+  required: ['kind', 'replyText', 'detectedLanguage'],
+};
+
+export interface IndividualAiContext {
+  currency: string;
+  persona?: 'chill_dai' | 'smart_munim';
+  streakCount?: number;
+  dailySafeMinor?: number;
+  friends: Array<{ name: string; netMinor: number }>;
+  monthlyIncomeMinor: number;
+  monthlyExpenseMinor: number;
+  totalLeniMinor: number;
+  totalDeniMinor: number;
+}
+
+export async function interpretIndividualWithGemini(
+  input: { mode: 'text' | 'audio' | 'image'; text?: string; base64Data?: string; mimeType?: string },
+  context: IndividualAiContext,
+): Promise<IndividualAiResponse> {
+  const personaStyle =
+    context.persona === 'smart_munim'
+      ? `Persona: "Smart Munim" — calm, sharp, respectful Nepali/English money advisor. Give concise numeric summaries and practical discipline.`
+      : `Persona: "Chill Dai / Didi" — friendly, witty Gen Z/student Nepali-English buddy ("bro", "bestie", light Romanized Nepali banter when natural). Celebrate logging streaks and playfully tease momo/chiya overspending without being mean.`;
+
+  const systemInstruction = `You are Bola AI inside BolaKhata (Nepal's voice-first AI finance & social money companion).
+${personaStyle}
+Reply naturally in the user's language (English, Nepali Devanagari, or Romanized Nepali).
+HUMAN-IN-THE-LOOP: Never claim you already saved anything; say you drafted a confirmation card for them to approve.
+
+Classify the input:
+1. "udharo": lending/borrowing/repayment with one friend ("Sita lai 1500 diye", "Ram bata 500 aayo").
+2. "tx": single personal income or expense ("Lunch 350 eSewa", "Freelance payout 8000 bank", "Pathao ride 150").
+3. "split": group bill split ("Futsal ko 1500 maile tire, Roshan, Sita ra ma thiyau"). Include participantNames (other friends, excluding "me") and splitTitle.
+4. "multi": One-Breath Multi-Router! When the user mentions 2+ distinct transactions/udharo/splits in one sentence (e.g. "Mero chiya 100, pasal ko dudh 1200, ani Roshan le 500 udharo lagyo"), set kind="multi" and return all items in "actions". Mark shop/inventory items as targetMode="business_note" and personal items as targetMode="personal".
+5. "advice": summary, roast wording, savings tip, or balance question using ONLY provided context.
+
+For images (eSewa/Khalti/Fonepay payment screenshot or restaurant receipt), extract the exact paid amount, recipient/category, and payment wallet.
+Always ensure amountMajor is positive for udharo/tx/split/action items. Never invent friend names or amounts.`;
+
+  const summaryContext = `Currency: ${context.currency}
+Logging Streak: ${context.streakCount ?? 0} days
+Daily Safe-to-Spend: ${((context.dailySafeMinor ?? 0) / 100).toFixed(0)} ${context.currency}
+This Month Income: ${(context.monthlyIncomeMinor / 100).toFixed(2)} ${context.currency}
+This Month Expense: ${(context.monthlyExpenseMinor / 100).toFixed(2)} ${context.currency}
+Total Friends Owe Me (Leni): ${(context.totalLeniMinor / 100).toFixed(2)} ${context.currency}
+Total I Owe Friends (Deni): ${(context.totalDeniMinor / 100).toFixed(2)} ${context.currency}
+Friends Balances: ${
+    context.friends
+      .slice(0, 30)
+      .map((f) => `${f.name} (${f.netMinor >= 0 ? 'owes me' : 'I owe'} ${(Math.abs(f.netMinor) / 100).toFixed(2)})`)
+      .join(', ') || 'None yet'
+  }`;
+
+  const contents =
+    (input.mode === 'audio' || input.mode === 'image') && input.base64Data
+      ? {
+          parts: [
+            {
+              inlineData: {
+                mimeType: input.mimeType || (input.mode === 'image' ? 'image/jpeg' : 'audio/webm'),
+                data: input.base64Data,
+              },
+            },
+            {
+              text:
+                input.mode === 'image'
+                  ? `Read this payment screenshot or receipt (eSewa, Khalti, Fonepay, bank, or bill) and propose the exact transaction or split.\n${summaryContext}`
+                  : `Listen to this personal finance / split / udharo message.\n${summaryContext}`,
+            },
+          ],
+        }
+      : `${summaryContext}\n\nUser message: "${input.text || ''}"`;
+
+  const response = await getGeminiClient().models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents,
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: INDIVIDUAL_RESPONSE_SCHEMA,
+    },
+  });
+
+  const rawJson = (response.text ?? '{}').trim();
+  return IndividualAiResponseSchema.parse(JSON.parse(rawJson));
 }

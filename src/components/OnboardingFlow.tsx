@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { BolKhataLogo } from './BolKhataLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { AppMode } from '../types/individual';
 
 const DEMO_SCENARIOS = [
@@ -259,7 +260,7 @@ const FAQS = [
   },
   {
     q: 'How much does BolaKhata cost in Nepal?',
-    a: 'BolaKhata offers a Free Khata plan at NPR 0/month for unlimited manual accounting, credit khata, VAT billing, and offline sync with 5 AI voice entries. Pro Khata with 500 AI Voice entries, receipt scanning, and inventory costs NPR 199/month. Business Scale costs NPR 499/month. Upgrade inside Settings or contact team 9803800080 (Founder: Riyaz Chalise).',
+    a: 'BolaKhata offers a Free Khata plan at NPR 0/month for unlimited manual accounting, credit khata, VAT billing, and offline sync with 5 AI voice entries per day. Pro Khata with 500 AI Voice entries/month, receipt scanning, and inventory costs NPR 199/month. Business Scale costs NPR 499/month. Upgrade inside Settings or contact team 9803800080 (Founder: Riyaz Chalise).',
   },
   {
     q: 'Does BolaKhata AI ever modify financial records without permission?',
@@ -426,14 +427,17 @@ export const AuthLandingScreen: React.FC<AuthScreenProps> = ({
               Guides
             </a>
           </nav>
-          <button
-            type="button"
-            onClick={onSignIn}
-            disabled={signingIn}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#14243A] rounded-lg hover:bg-[#1E3352] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-          >
-            {signingIn ? 'Connecting...' : 'Sign In'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
+            <button
+              type="button"
+              onClick={onSignIn}
+              disabled={signingIn}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#14243A] rounded-lg hover:bg-[#1E3352] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {signingIn ? 'Connecting...' : 'Sign In'}
+            </button>
+          </div>
         </div>
       </header>
 

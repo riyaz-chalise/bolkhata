@@ -57,8 +57,10 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     incomeExpense: 'Income & Expense',
     wallets: 'Wallets',
     budgets: 'Budgets',
-    savingsGoals: 'Savings Goals',
+    savingsGoals: 'Bachat Goals',
     billsEmi: 'Bills & EMI',
+    roastCards: 'Roast & QR Cards',
+    squadRewards: 'Squad Rewards',
   },
   ne: {
     brand: 'बोलाखाता',
@@ -100,6 +102,8 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     budgets: 'बजेट',
     savingsGoals: 'बचत लक्ष्य',
     billsEmi: 'बिल र EMI',
+    roastCards: 'रोस्ट र QR कार्ड',
+    squadRewards: 'स्क्वाड रिवार्ड्स',
   },
 };
 

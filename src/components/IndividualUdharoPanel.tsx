@@ -6,20 +6,25 @@ import {
   Calendar,
   Check,
   Copy,
+  Link2,
   Plus,
+  QrCode,
   Search,
   Split,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
+import { authFetch } from '../lib/firebase';
 import { formatMoney } from '../lib/i18n';
 import {
   buildUdharoReminderMessage,
   computeFriendSummaries,
   createId,
+  FRIEND_EMOJI_OPTIONS,
   getTodayIso,
   PAYMENT_METHOD_LABELS,
+  ROOMMATE_SPLIT_PRESETS,
   toMinor,
 } from '../lib/individual-store';
 import type {
@@ -36,6 +41,7 @@ interface FriendsUdharoPanelProps {
   data: IndividualWorkspaceData;
   onChange: (next: IndividualWorkspaceData) => void;
   onToast: (msg: string) => void;
+  onOpenRoastCard?: (friendId: string) => void;
 }
 
 const RELATION_LABELS: Record<FriendRelation, string> = {
@@ -60,6 +66,7 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
   data,
   onChange,
   onToast,
+  onOpenRoastCard,
 }) => {
   const currency = data.settings.currency;
   const lang = data.settings.language;
@@ -74,6 +81,7 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
   const [fName, setFName] = useState('');
   const [fPhone, setFPhone] = useState('');
   const [fRelation, setFRelation] = useState<FriendRelation>('friend');
+  const [fEmoji, setFEmoji] = useState(FRIEND_EMOJI_OPTIONS[0]);
   const [fNote, setFNote] = useState('');
 
   // Udharo entry form
@@ -118,6 +126,7 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
       name: fName.trim(),
       phone: fPhone.trim(),
       relation: fRelation,
+      emojiAvatar: fEmoji,
       note: fNote.trim(),
       lastReminderAt: null,
       createdAt: new Date().toISOString(),
@@ -126,6 +135,7 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
     setFName('');
     setFPhone('');
     setFRelation('friend');
+    setFEmoji(FRIEND_EMOJI_OPTIONS[0]);
     setFNote('');
     setShowAddFriend(false);
     onToast(`Added ${friend.name} to Friends Udharo.`);
@@ -330,6 +340,23 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
               className="w-full px-3 py-2 text-xs border border-[#E2E8F0] rounded-lg"
             />
           </div>
+          <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-[11px] font-semibold text-slate-500 mr-1">Avatar:</span>
+            {FRIEND_EMOJI_OPTIONS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => setFEmoji(em)}
+                className={`w-8 h-8 rounded-lg text-sm flex items-center justify-center cursor-pointer border transition-colors ${
+                  fEmoji === em
+                    ? 'border-[#10B981] bg-[#10B981]/15'
+                    : 'border-[#E2E8F0] hover:bg-slate-50'
+                }`}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
           <div className="flex gap-2">
             <button
               type="submit"
@@ -420,8 +447,8 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
                 onClick={() => setSelectedFriendId(s.friend.id)}
                 className="text-left flex items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
               >
-                <div className="w-10 h-10 rounded-lg bg-[#14243A] text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
-                  {s.friend.name.slice(0, 1).toUpperCase()}
+                <div className="w-10 h-10 rounded-lg bg-[#14243A] text-white font-display font-bold text-base flex items-center justify-center shrink-0">
+                  {s.friend.emojiAvatar || s.friend.name.slice(0, 1).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -505,6 +532,17 @@ export const FriendsUdharoPanel: React.FC<FriendsUdharoPanelProps> = ({
                       <Copy className="w-3 h-3" />
                       Remind
                     </button>
+                    {s.balanceMinor > 0 && onOpenRoastCard && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenRoastCard(s.friend.id)}
+                        title="Generate funny QR reminder card"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-[#14243A] text-white rounded-lg hover:bg-[#1E3352] cursor-pointer"
+                      >
+                        <QrCode className="w-3 h-3 text-[#10B981]" />
+                        Roast Card
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -806,6 +844,69 @@ export const BillSplitPanel: React.FC<BillSplitPanelProps> = ({ data, onChange, 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [date, setDate] = useState(getTodayIso());
   const [note, setNote] = useState('');
+  const [sharingId, setSharingId] = useState<string | null>(null);
+
+  const handleShareSplitLink = async (splitId: string) => {
+    const s = data.splits.find((item) => item.id === splitId);
+    if (!s) return;
+    if (s.publicSlug) {
+      const url = `${window.location.origin}/split/${s.publicSlug}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        onToast('Public split link copied! No app needed for friends.');
+      } catch {
+        onToast(`Share link: ${url}`);
+      }
+      return;
+    }
+    setSharingId(splitId);
+    try {
+      const paidByName =
+        s.paidById === 'me'
+          ? data.settings.displayName || 'Me'
+          : data.friends.find((f) => f.id === s.paidById)?.name ?? 'Friend';
+      const res = await authFetch('/api/splits', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: s.title,
+          currency,
+          totalMinor: s.totalMinor,
+          paidByName,
+          paymentHandle: data.settings.paymentHandle || '',
+          qrImageDataUrl: data.settings.qrImageDataUrl || '',
+          date: s.date,
+          note: s.note,
+          referralCode: data.settings.referralCode || '',
+          participants: s.participants.map((p) => ({
+            id: p.id,
+            name: p.name,
+            shareMinor: p.shareMinor,
+            paid: p.id === s.paidById,
+          })),
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body?.slug) {
+        throw new Error(body?.error || 'Could not create public split link.');
+      }
+      const slug = String(body.slug);
+      onChange({
+        ...data,
+        splits: data.splits.map((item) => (item.id === splitId ? { ...item, publicSlug: slug } : item)),
+      });
+      const url = `${window.location.origin}/split/${slug}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        onToast('Public link created & copied! Share it on WhatsApp/Viber.');
+      } catch {
+        onToast(`Public link ready: ${url}`);
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Sign in required to create public links.');
+    } finally {
+      setSharingId(null);
+    }
+  };
 
   const toggleFriend = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -906,6 +1007,27 @@ export const BillSplitPanel: React.FC<BillSplitPanelProps> = ({ data, onChange, 
         <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
           Split dinner, trips, room rent, or groceries equally with friends — auto-syncs to Udharo.
         </p>
+      </div>
+
+      <div className="space-y-3">
+        <div className="text-xs font-semibold text-slate-600">
+          Quick Roommate &amp; Squad Presets
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ROOMMATE_SPLIT_PRESETS.map((preset) => (
+            <button
+              key={preset.title}
+              type="button"
+              onClick={() => {
+                setTitle(preset.title);
+                setTotal(String(preset.suggestedMajor));
+              }}
+              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white border border-[#E2E8F0] hover:border-[#10B981] text-[#14243A] cursor-pointer transition-colors"
+            >
+              {preset.emoji} {preset.title} · {preset.suggestedMajor}
+            </button>
+          ))}
+        </div>
       </div>
 
       <form
@@ -1056,10 +1178,26 @@ export const BillSplitPanel: React.FC<BillSplitPanelProps> = ({ data, onChange, 
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-mono-tabular text-sm font-bold text-[#14243A]">
                   {formatMoney(s.totalMinor, currency)}
                 </span>
+                <button
+                  type="button"
+                  disabled={sharingId === s.id}
+                  onClick={() => void handleShareSplitLink(s.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold bg-[#10B981] hover:bg-[#0EA572] text-white rounded-lg cursor-pointer disabled:opacity-50"
+                  title="Generate a no-app-needed share link"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>
+                    {sharingId === s.id
+                      ? 'Creating…'
+                      : s.publicSlug
+                        ? 'Copy Link'
+                        : 'Share Link'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteSplit(s.id)}

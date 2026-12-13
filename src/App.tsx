@@ -31,6 +31,7 @@ import {
   getPendingAppMode,
   getUserAppMode,
   setPendingAppMode,
+  setPendingReferralCode,
   setUserAppMode,
 } from './lib/individual-store';
 import {
@@ -43,6 +44,8 @@ import type { BusinessSnapshot, NavSection } from './types/bolkhata';
 import type { AppMode } from './types/individual';
 import { BolKhataLogo } from './components/BolKhataLogo';
 import { AnimatedOnboardingWizard, AuthLandingScreen } from './components/OnboardingFlow';
+import { PublicSplitView } from './components/PublicSplitView';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { VoiceCallCopilot } from './components/VoiceCallCopilot';
 import { WorkspaceModeSelector } from './components/WorkspaceModeSelector';
 
@@ -163,6 +166,22 @@ function BolKhataWorkspace() {
 
   const [creatingBusiness, setCreatingBusiness] = useState(false);
   const [createBizError, setCreateBizError] = useState<string | null>(null);
+  const [publicSplitSlug, setPublicSplitSlug] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const m = window.location.pathname.match(/^\/split\/([a-z0-9]{4,16})\/?$/i);
+    return m ? m[1].toLowerCase() : null;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const refMatch = window.location.pathname.match(/^\/r\/([A-Za-z0-9_-]{3,24})\/?$/);
+    if (refMatch) {
+      setPendingReferralCode(refMatch[1]);
+      setPendingAppMode('individual');
+      setPendingMode('individual');
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -354,6 +373,20 @@ function BolKhataWorkspace() {
       setCreatingBusiness(false);
     }
   };
+
+  if (publicSplitSlug) {
+    return (
+      <PublicSplitView
+        slug={publicSplitSlug}
+        onJoinApp={() => {
+          setPublicSplitSlug(null);
+          if (typeof window !== 'undefined') window.history.pushState({}, '', '/');
+          setPendingMode('individual');
+          setPendingAppMode('individual');
+        }}
+      />
+    );
+  }
 
   if (!authReady || (user && appMode === 'business' && meQuery.isLoading)) {
     return (
@@ -751,6 +784,7 @@ function BolKhataWorkspace() {
                 </div>
               )
             ))}
+          <PWAInstallButton variant="sidebar" compact={sidebarCollapsed} />
           <button
             type="button"
             onClick={() => handleSwitchMode('individual')}
@@ -798,6 +832,7 @@ function BolKhataWorkspace() {
               {renderNavGroups(false, 'mobile', () => setMobileMenuOpen(false))}
             </nav>
             <div className="p-3 border-t border-[#E2E8F0] space-y-1.5">
+              <PWAInstallButton variant="sidebar" />
               <button
                 type="button"
                 onClick={() => handleSwitchMode('individual')}
@@ -848,6 +883,7 @@ function BolKhataWorkspace() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={() => setLanguage(language === 'en' ? 'ne' : 'en')}
@@ -916,6 +952,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BolKhataWorkspace />
+      <OfflineIndicator />
     </QueryClientProvider>
   );
 }

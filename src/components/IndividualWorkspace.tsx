@@ -9,17 +9,23 @@ import {
   Check,
   Download,
   FileText,
+  Gift,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareText,
   Mic,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  PhoneCall,
   PieChart as PieChartIcon,
   Plus,
+  QrCode,
   Receipt,
   Settings,
   Split,
+  Sun,
   Target,
   Trash2,
   Upload,
@@ -37,11 +43,17 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { SafeToSpendBatteryCard, SquadRewardsPanel } from './BachatQuestPanel';
 import { BolKhataLogo } from './BolKhataLogo';
+import { IndividualAiChatStudio, IndividualVoiceCallCopilot } from './IndividualAiStudio';
 import { BillSplitPanel, FriendsUdharoPanel } from './IndividualUdharoPanel';
+import { PWAInstallButton } from './PWAInstallButton';
+import { RoastCardBuilder } from './RoastCardBuilder';
 import { formatMoney, t } from '../lib/i18n';
 import {
+  bumpStreakAndXp,
   computeFriendSummaries,
+  computeSafeToSpendBattery,
   computeWalletBalances,
   createEmptyIndividualData,
   createId,
@@ -49,14 +61,17 @@ import {
   exportCsvFile,
   exportJsonFile,
   getTodayIso,
+  GOAL_PRESETS,
   INCOME_CATEGORIES,
   loadIndividualData,
-  parsePersonalCommand,
+  parseMultiBreathPersonalCommand,
   PAYMENT_METHOD_LABELS,
   saveIndividualData,
   toMinor,
 } from '../lib/individual-store';
 import type {
+  BillSplitParticipant,
+  BolaPersona,
   CategoryBudget,
   FriendContact,
   IndividualNavSection,
@@ -90,22 +105,25 @@ interface IndNavItem {
 
 const NAV_ITEMS: IndNavItem[] = [
   { id: 'overview', labelKey: 'personalOverview', fallback: 'Overview', group: 'overview', icon: LayoutDashboard },
+  { id: 'ai_assistant', labelKey: 'aiAssistant', fallback: 'Bola AI Buddy', group: 'overview', icon: MessageSquareText },
   { id: 'udharo', labelKey: 'friendsUdharo', fallback: 'Friends Udharo', group: 'udharo', icon: Users },
   { id: 'splits', labelKey: 'billSplit', fallback: 'Bill Split', group: 'udharo', icon: Split },
+  { id: 'roast_cards', labelKey: 'roastCards', fallback: 'Roast & QR Cards', group: 'udharo', icon: QrCode },
   { id: 'transactions', labelKey: 'incomeExpense', fallback: 'Income & Expense', group: 'money', icon: Receipt },
   { id: 'wallets', labelKey: 'wallets', fallback: 'Wallets', group: 'money', icon: Wallet },
   { id: 'budgets', labelKey: 'budgets', fallback: 'Budgets', group: 'money', icon: PieChartIcon },
-  { id: 'goals', labelKey: 'savingsGoals', fallback: 'Savings Goals', group: 'plan', icon: Target },
+  { id: 'goals', labelKey: 'savingsGoals', fallback: 'Bachat Goals', group: 'plan', icon: Target },
   { id: 'bills', labelKey: 'billsEmi', fallback: 'Bills & EMI', group: 'plan', icon: CalendarClock },
+  { id: 'rewards', labelKey: 'squadRewards', fallback: 'Squad Rewards', group: 'plan', icon: Gift },
   { id: 'reports', labelKey: 'reports', fallback: 'Reports', group: 'plan', icon: BarChart3 },
   { id: 'settings', labelKey: 'settings', fallback: 'Settings', group: 'plan', icon: Settings },
 ];
 
 const GROUP_LABELS: Record<'overview' | 'udharo' | 'money' | 'plan', string> = {
-  overview: 'Personal Hub',
-  udharo: 'Friends & Udharo',
+  overview: 'Squad Hub',
+  udharo: 'Split & Roast',
   money: 'Daily Money',
-  plan: 'Planning & Reports',
+  plan: 'Bachat & Rewards',
 };
 
 function advanceDueDate(isoDate: string, frequency: 'monthly' | 'yearly' | 'one_time'): string {
@@ -131,11 +149,30 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
   const [activeSection, setActiveSection] = useState<IndividualNavSection>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [voiceCallOpen, setVoiceCallOpen] = useState(false);
+  const [roastFriendId, setRoastFriendId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const isDark = (data.settings.theme ?? 'dark') === 'dark';
+  const persona: BolaPersona = data.settings.persona === 'smart_munim' ? 'smart_munim' : 'chill_dai';
+
+  const toggleTheme = () => {
+    setData((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, theme: (prev.settings.theme ?? 'dark') === 'dark' ? 'light' : 'dark' },
+    }));
+  };
+
+  const handleChangePersona = (nextPersona: BolaPersona) => {
+    setData((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, persona: nextPersona },
+    }));
+    showToast(nextPersona === 'chill_dai' ? 'Switched to Chill Dai / Didi!' : 'Switched to Smart Munim.');
+  };
 
   // Quick command bar state (voice/text -> preview -> confirm)
   const [commandText, setCommandText] = useState('');
-  const [commandPreview, setCommandPreview] = useState<ParsedPersonalCommand | null>(null);
+  const [commandPreviews, setCommandPreviews] = useState<ParsedPersonalCommand[]>([]);
   const [commandError, setCommandError] = useState<string | null>(null);
 
   // Transactions form & filters
@@ -246,71 +283,157 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
     [categorySpendMap],
   );
 
-  // Quick Command preview & confirm
+  // Quick Command preview & confirm (supports multi-breath & voice splits!)
   const handleParseCommand = (e: React.FormEvent) => {
     e.preventDefault();
     setCommandError(null);
-    const parsed = parsePersonalCommand(commandText, data.friends);
-    if (!parsed) {
-      setCommandError('Include an amount, e.g. "Ram lai 500 diyo", "Sita bata 300 aayo", or "Khana 250 esewa".');
+    const parsedList = parseMultiBreathPersonalCommand(commandText, data.friends);
+    if (parsedList.length === 0) {
+      setCommandError(
+        'Include an amount, e.g. "Mero chiya 100, Roshan lai 500 diye" or "Futsal ko 1500 maile tire, Roshan, Sita ra ma thiyau".',
+      );
       return;
     }
-    setCommandPreview(parsed);
+    setCommandPreviews(parsedList);
   };
 
-  const handleConfirmCommand = () => {
-    if (!commandPreview) return;
-    if (commandPreview.kind === 'udharo' && commandPreview.friendName && commandPreview.udharoType) {
-      let friend = data.friends.find(
-        (f) => f.name.toLowerCase() === commandPreview.friendName!.toLowerCase(),
-      );
-      let nextFriends = data.friends;
-      if (!friend) {
-        friend = {
-          id: createId('fr'),
-          name: commandPreview.friendName,
-          phone: '',
-          relation: 'friend',
-          note: 'Added via Quick Command',
-          lastReminderAt: null,
+  const applyParsedCommand = (cmd: ParsedPersonalCommand, isVoiceLog = false) => {
+    if (cmd.kind === 'split' && cmd.participantNames && cmd.participantNames.length > 0) {
+      const names = cmd.participantNames;
+      const title = cmd.splitTitle || 'Group Split';
+      setData((prev) => {
+        const nextFriends = [...prev.friends];
+        const resolvedParticipants: BillSplitParticipant[] = [{ id: 'me', name: 'You', shareMinor: 0, paid: true }];
+        for (const rawName of names) {
+          let f = nextFriends.find((x) => x.name.toLowerCase() === rawName.toLowerCase());
+          if (!f) {
+            f = {
+              id: createId('fr'),
+              name: rawName,
+              phone: '',
+              relation: 'friend',
+              emojiAvatar: '😎',
+              note: 'Added via Voice Split',
+              lastReminderAt: null,
+              createdAt: new Date().toISOString(),
+            };
+            nextFriends.unshift(f);
+          }
+          resolvedParticipants.push({ id: f.id, name: f.name, shareMinor: 0, paid: false });
+        }
+        const count = resolvedParticipants.length;
+        const base = Math.floor(cmd.amountMinor / count);
+        const rem = cmd.amountMinor - base * count;
+        resolvedParticipants.forEach((p, idx) => {
+          p.shareMinor = base + (idx === 0 ? rem : 0);
+        });
+        const splitId = createId('spl');
+        const newEntries: UdharoEntry[] = resolvedParticipants
+          .filter((p) => p.id !== 'me')
+          .map((p) => ({
+            id: createId('udh'),
+            friendId: p.id,
+            type: 'lent',
+            amountMinor: p.shareMinor,
+            method: cmd.method,
+            date: cmd.date,
+            dueDate: '',
+            note: `Split: ${title}`,
+            splitId,
+            createdAt: new Date().toISOString(),
+          }));
+        const bumped = bumpStreakAndXp(prev, 20, isVoiceLog);
+        return {
+          ...bumped,
+          friends: nextFriends,
+          splits: [
+            {
+              id: splitId,
+              title,
+              totalMinor: cmd.amountMinor,
+              paidById: 'me',
+              splitType: 'equal',
+              participants: resolvedParticipants,
+              date: cmd.date,
+              note: cmd.note,
+              createdAt: new Date().toISOString(),
+            },
+            ...prev.splits,
+          ],
+          udharoEntries: [...newEntries, ...prev.udharoEntries],
+        };
+      });
+      showToast(`Split "${title}" saved & Friends Udharo synced (+20 XP)!`);
+      return;
+    }
+
+    if (cmd.kind === 'udharo' && cmd.friendName && cmd.udharoType) {
+      let friendNameSaved = cmd.friendName;
+      setData((prev) => {
+        let friend = prev.friends.find(
+          (f) => f.name.toLowerCase() === cmd.friendName!.toLowerCase(),
+        );
+        let nextFriends = prev.friends;
+        if (!friend) {
+          friend = {
+            id: createId('fr'),
+            name: cmd.friendName!,
+            phone: '',
+            relation: 'friend',
+            emojiAvatar: '😎',
+            note: 'Added via AI / Quick Command',
+            lastReminderAt: null,
+            createdAt: new Date().toISOString(),
+          };
+          nextFriends = [friend, ...prev.friends];
+        }
+        friendNameSaved = friend.name;
+        const entry: UdharoEntry = {
+          id: createId('udh'),
+          friendId: friend.id,
+          type: cmd.udharoType!,
+          amountMinor: cmd.amountMinor,
+          method: cmd.method,
+          date: cmd.date,
+          dueDate: '',
+          note: cmd.note,
+          splitId: null,
           createdAt: new Date().toISOString(),
         };
-        nextFriends = [friend, ...data.friends];
-      }
-      const entry: UdharoEntry = {
-        id: createId('udh'),
-        friendId: friend.id,
-        type: commandPreview.udharoType,
-        amountMinor: commandPreview.amountMinor,
-        method: commandPreview.method,
-        date: commandPreview.date,
-        dueDate: '',
-        note: commandPreview.note,
-        splitId: null,
-        createdAt: new Date().toISOString(),
-      };
-      setData({
-        ...data,
-        friends: nextFriends,
-        udharoEntries: [entry, ...data.udharoEntries],
+        const bumped = bumpStreakAndXp(prev, 15, isVoiceLog);
+        return {
+          ...bumped,
+          friends: nextFriends,
+          udharoEntries: [entry, ...prev.udharoEntries],
+        };
       });
-      showToast(`Saved udharo entry for ${friend.name}.`);
-    } else if (commandPreview.kind === 'tx' && commandPreview.txType) {
+      showToast(`Saved udharo entry for ${friendNameSaved} (+15 XP).`);
+    } else if (cmd.kind === 'tx' && cmd.txType) {
       const tx: PersonalTransaction = {
         id: createId('ptx'),
-        type: commandPreview.txType,
-        category: commandPreview.category || 'Other',
-        amountMinor: commandPreview.amountMinor,
-        method: commandPreview.method,
-        date: commandPreview.date,
-        note: commandPreview.note,
+        type: cmd.txType,
+        category: cmd.category || 'Other',
+        amountMinor: cmd.amountMinor,
+        method: cmd.method,
+        date: cmd.date,
+        note: cmd.note,
         isRecurring: false,
         createdAt: new Date().toISOString(),
       };
-      setData({ ...data, transactions: [tx, ...data.transactions] });
-      showToast(`Saved ${tx.type} (${tx.category}).`);
+      setData((prev) => ({
+        ...bumpStreakAndXp(prev, 15, isVoiceLog),
+        transactions: [tx, ...prev.transactions],
+      }));
+      showToast(`Saved ${tx.type} (${tx.category}) · +15 XP.`);
     }
-    setCommandPreview(null);
+  };
+
+  const handleConfirmCommand = () => {
+    if (commandPreviews.length === 0) return;
+    for (const cmd of commandPreviews) {
+      applyParsedCommand(cmd, true);
+    }
+    setCommandPreviews([]);
     setCommandText('');
   };
 
@@ -485,10 +608,16 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
                 className={`relative w-full flex items-center ${
                   compact ? 'justify-center px-2' : 'gap-3 px-3'
                 } py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  active ? 'text-white bg-[#14243A]' : 'text-slate-600 hover:bg-[#F8FAFC] hover:text-[#14243A]'
+                  active
+                    ? 'text-white bg-[#14243A] dark:bg-[#10B981] dark:text-[#0B0914] dark:font-semibold'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-white/5 hover:text-[#14243A] dark:hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#10B981]' : 'text-slate-400'}`} />
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-[#10B981] dark:text-[#0B0914]' : 'text-slate-400 dark:text-slate-400'
+                  }`}
+                />
                 {!compact && <span className="truncate">{label}</span>}
               </button>
             );
@@ -497,8 +626,35 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
       );
     });
 
+  const batteryMetrics = useMemo(() => computeSafeToSpendBattery(data), [data]);
+
+  const aiContext = {
+    currency,
+    persona,
+    streakCount: data.settings.streakCount || 0,
+    dailySafeMinor: batteryMetrics.dailySafeMinor,
+    friends: friendSummaries.map((s) => ({ name: s.friend.name, netMinor: s.balanceMinor })),
+    monthlyIncomeMinor: monthIncomeMinor,
+    monthlyExpenseMinor: monthExpenseMinor,
+    totalLeniMinor,
+    totalDeniMinor,
+  };
+
   const renderContent = () => {
     switch (activeSection) {
+      case 'ai_assistant':
+        return (
+          <IndividualAiChatStudio
+            currency={currency}
+            persona={persona}
+            onChangePersona={handleChangePersona}
+            friends={data.friends}
+            context={aiContext}
+            onApplyCommand={applyParsedCommand}
+            onNavigate={setActiveSection}
+            onStartVoiceCall={() => setVoiceCallOpen(true)}
+          />
+        );
       case 'overview': {
         const upcomingBills = data.bills
           .filter((b) => !(b.frequency === 'one_time' && b.lastPaidDate))
@@ -507,12 +663,24 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
 
         return (
           <div className="space-y-6">
+            {/* Safe-to-Spend Daily Battery & Streak/XP Hero */}
+            <SafeToSpendBatteryCard
+              data={data}
+              onUpdateMonthlyBudget={(minor) => {
+                setData((prev) => ({
+                  ...prev,
+                  settings: { ...prev.settings, monthlySafeBudgetMinor: minor },
+                }));
+                showToast('Monthly safe-to-spend target updated.');
+              }}
+            />
+
             {/* Quick Command Bar */}
-            <div className="bg-[#14243A] text-white rounded-2xl p-6 space-y-4">
+            <div className="bg-[#14243A] dark:bg-[#131020] border border-transparent dark:border-white/10 text-white rounded-2xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-[#10B981]">
-                    Personal &amp; Friends Udharo · Quick Entry
+                    Squad &amp; Personal · Quick Voice Entry
                   </div>
                   <h1 className="font-display text-xl sm:text-2xl font-bold mt-0.5">
                     Welcome, {data.settings.displayName}
@@ -547,29 +715,36 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
 
               {commandError && <p className="text-xs text-amber-300">{commandError}</p>}
 
-              {commandPreview && (
-                <div className="bg-white text-[#14243A] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5">
+              {commandPreviews.length > 0 && (
+                <div className="bg-white dark:bg-[#0B0914] text-[#14243A] dark:text-slate-100 border border-transparent dark:border-[#10B981]/30 rounded-xl p-4 space-y-3">
+                  <div className="space-y-1.5">
                     <div className="text-[11px] font-semibold text-[#10B981]">
-                      Confirm before saving
+                      Confirm before saving ({commandPreviews.length}{' '}
+                      {commandPreviews.length === 1 ? 'item' : 'items'})
                     </div>
-                    <div className="text-xs sm:text-sm font-semibold">{commandPreview.summary}</div>
+                    {commandPreviews.map((p, idx) => (
+                      <div key={`qp_${idx}`} className="text-xs sm:text-sm font-semibold">
+                        {p.summary}
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => setCommandPreview(null)}
-                      className="px-3 py-1.5 text-xs border border-[#E2E8F0] rounded-lg text-slate-600 cursor-pointer"
+                      onClick={() => setCommandPreviews([])}
+                      className="px-3 py-1.5 text-xs border border-[#E2E8F0] dark:border-white/15 rounded-lg text-slate-600 dark:text-slate-300 cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={handleConfirmCommand}
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold bg-[#10B981] text-white rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold bg-[#10B981] text-white dark:text-[#0B0914] rounded-lg cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      Confirm &amp; Save
+                      {commandPreviews.length > 1
+                        ? `Approve All (${commandPreviews.length})`
+                        : 'Confirm & Save'}
                     </button>
                   </div>
                 </div>
@@ -578,9 +753,9 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
 
             {/* KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-1">
-                <div className="text-xs font-medium text-slate-500">Total Wallet Balance</div>
-                <div className="font-mono-tabular text-xl font-bold text-[#14243A]">
+              <div className="bg-white dark:bg-[#131020] border border-[#E2E8F0] dark:border-white/10 rounded-xl p-5 space-y-1">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Wallet Balance</div>
+                <div className="font-mono-tabular text-xl font-bold text-[#14243A] dark:text-white">
                   {formatMoney(totalWalletMinor, currency)}
                 </div>
                 <div className="text-[11px] text-slate-400">Cash, Bank, eSewa, Khalti &amp; Card</div>
@@ -588,9 +763,9 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveSection('udharo')}
-                className="text-left bg-white border border-[#E2E8F0] hover:border-[#10B981] rounded-xl p-5 space-y-1 cursor-pointer transition-colors"
+                className="text-left bg-white dark:bg-[#131020] border border-[#E2E8F0] dark:border-white/10 hover:border-[#10B981] rounded-xl p-5 space-y-1 cursor-pointer transition-colors"
               >
-                <div className="text-xs font-medium text-slate-500">Friends Owe You (Leni)</div>
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Friends Owe You (Leni)</div>
                 <div className="font-mono-tabular text-xl font-bold text-[#10B981]">
                   {formatMoney(totalLeniMinor, currency)}
                 </div>
@@ -601,21 +776,21 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveSection('udharo')}
-                className="text-left bg-white border border-[#E2E8F0] hover:border-red-300 rounded-xl p-5 space-y-1 cursor-pointer transition-colors"
+                className="text-left bg-white dark:bg-[#131020] border border-[#E2E8F0] dark:border-white/10 hover:border-rose-400 rounded-xl p-5 space-y-1 cursor-pointer transition-colors"
               >
-                <div className="text-xs font-medium text-slate-500">You Owe Friends (Deni)</div>
-                <div className="font-mono-tabular text-xl font-bold text-red-600">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">You Owe Friends (Deni)</div>
+                <div className="font-mono-tabular text-xl font-bold text-rose-500">
                   {formatMoney(totalDeniMinor, currency)}
                 </div>
                 <div className="text-[11px] text-slate-400">
                   {friendSummaries.filter((s) => s.balanceMinor < 0).length} friend(s) to repay
                 </div>
               </button>
-              <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-1">
-                <div className="text-xs font-medium text-slate-500">This Month Net Cashflow</div>
+              <div className="bg-white dark:bg-[#131020] border border-[#E2E8F0] dark:border-white/10 rounded-xl p-5 space-y-1">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">This Month Net Cashflow</div>
                 <div
                   className={`font-mono-tabular text-xl font-bold ${
-                    monthIncomeMinor - monthExpenseMinor >= 0 ? 'text-[#14243A]' : 'text-red-600'
+                    monthIncomeMinor - monthExpenseMinor >= 0 ? 'text-[#14243A] dark:text-white' : 'text-rose-500'
                   }`}
                 >
                   {formatMoney(monthIncomeMinor - monthExpenseMinor, currency)}
@@ -747,10 +922,33 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
       }
 
       case 'udharo':
-        return <FriendsUdharoPanel data={data} onChange={setData} onToast={showToast} />;
+        return (
+          <FriendsUdharoPanel
+            data={data}
+            onChange={setData}
+            onToast={showToast}
+            onOpenRoastCard={(friendId) => {
+              setRoastFriendId(friendId);
+              setActiveSection('roast_cards');
+            }}
+          />
+        );
 
       case 'splits':
         return <BillSplitPanel data={data} onChange={setData} onToast={showToast} />;
+
+      case 'roast_cards':
+        return (
+          <RoastCardBuilder
+            data={data}
+            onChange={setData}
+            onToast={showToast}
+            preselectedFriendId={roastFriendId}
+          />
+        );
+
+      case 'rewards':
+        return <SquadRewardsPanel data={data} onToast={showToast} />;
 
       case 'transactions': {
         const filteredTx = data.transactions.filter((tx) => {
@@ -1138,15 +1336,33 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
         return (
           <div className="space-y-6">
             <div>
-              <h1 className="font-display text-2xl font-bold text-[#14243A]">Savings Goals</h1>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Save toward a new phone, bike, trip, education, or emergency fund.
+              <h1 className="font-display text-2xl font-bold text-[#14243A] dark:text-white">
+                Bachat Goals
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                Save toward a Mustang trip, new phone, gaming gear, concert tickets, or emergency fund.
               </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {GOAL_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => {
+                    setGoalName(`${preset.emoji} ${preset.name}`);
+                    setGoalTarget(String(preset.targetMajor));
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-[#131020] border border-[#E2E8F0] dark:border-white/10 text-[#14243A] dark:text-slate-200 hover:border-[#10B981] cursor-pointer"
+                >
+                  {preset.emoji} {preset.name} · {currency} {preset.targetMajor.toLocaleString()}
+                </button>
+              ))}
             </div>
 
             <form
               onSubmit={handleAddGoal}
-              className="bg-white border border-[#E2E8F0] rounded-xl p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+              className="bg-white dark:bg-[#131020] border border-[#E2E8F0] dark:border-white/10 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
             >
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -1645,15 +1861,16 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
   const userInitial = (userName || userEmail || 'B')[0].toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#172033] flex">
+    <div className={`${isDark ? 'dark' : ''} min-h-screen flex`}>
+    <div className="min-h-screen w-full bg-[#F8FAFC] dark:bg-[#0B0914] text-[#172033] dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
       <aside
-        className={`no-print hidden lg:flex lg:flex-col bg-white border-r border-[#E2E8F0] shrink-0 transition-[width] duration-200 ${
+        className={`no-print hidden lg:flex lg:flex-col bg-white dark:bg-[#100D1B] border-r border-[#E2E8F0] dark:border-white/10 shrink-0 transition-[width] duration-200 ${
           sidebarCollapsed ? 'lg:w-[68px]' : 'lg:w-64'
         }`}
       >
         <div
-          className={`px-4 py-3.5 border-b border-[#E2E8F0] flex items-center ${
+          className={`px-4 py-3.5 border-b border-[#E2E8F0] dark:border-white/10 flex items-center ${
             sidebarCollapsed ? 'justify-center' : 'justify-between'
           }`}
         >
@@ -1663,7 +1880,7 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
               type="button"
               onClick={() => setSidebarCollapsed(true)}
               aria-label="Collapse sidebar"
-              className="p-1.5 text-slate-400 hover:text-[#14243A] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-[#14243A] dark:hover:text-white rounded-lg hover:bg-[#F8FAFC] dark:hover:bg-white/5 cursor-pointer"
             >
               <PanelLeftClose className="w-4 h-4" />
             </button>
@@ -1675,7 +1892,7 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
               type="button"
               onClick={() => setSidebarCollapsed(false)}
               aria-label="Expand sidebar"
-              className="p-2 text-slate-500 hover:text-[#14243A] rounded-lg hover:bg-[#F8FAFC] cursor-pointer"
+              className="p-2 text-slate-500 dark:text-slate-400 hover:text-[#14243A] dark:hover:text-white rounded-lg hover:bg-[#F8FAFC] dark:hover:bg-white/5 cursor-pointer"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
@@ -1684,14 +1901,15 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
         <nav className="flex-1 px-2.5 py-4 space-y-2 overflow-y-auto">
           {renderNavGroups(sidebarCollapsed)}
         </nav>
-        <div className="p-3 border-t border-[#E2E8F0] space-y-2">
+        <div className="p-3 border-t border-[#E2E8F0] dark:border-white/10 space-y-2">
+          <PWAInstallButton variant="sidebar" compact={sidebarCollapsed} />
           <button
             type="button"
             onClick={onSwitchToBusiness}
             title={sidebarCollapsed ? 'Switch to Business' : undefined}
             className={`w-full flex items-center ${
               sidebarCollapsed ? 'justify-center px-2' : 'gap-2 px-3'
-            } py-2 text-xs font-semibold text-[#14243A] bg-[#F8FAFC] hover:bg-slate-100 border border-[#E2E8F0] rounded-lg cursor-pointer`}
+            } py-2 text-xs font-semibold text-[#14243A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-[#E2E8F0] dark:border-white/10 rounded-lg cursor-pointer`}
           >
             <Building2 className="w-3.5 h-3.5 text-[#10B981] shrink-0" />
             {!sidebarCollapsed && <span className="truncate">Switch to Business</span>}
@@ -1702,7 +1920,7 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
             title={sidebarCollapsed ? t(lang, 'signOut') : undefined}
             className={`w-full flex items-center ${
               sidebarCollapsed ? 'justify-center px-2' : 'gap-2 px-3'
-            } py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer`}
+            } py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-red-700 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/10 rounded-lg cursor-pointer`}
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             {!sidebarCollapsed && <span>{t(lang, 'signOut')}</span>}
@@ -1713,14 +1931,14 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setMobileMenuOpen(false)} />
-          <div className="relative w-64 bg-white h-full flex flex-col border-r border-[#E2E8F0] z-10">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
+          <div className="relative w-64 bg-white dark:bg-[#100D1B] h-full flex flex-col border-r border-[#E2E8F0] dark:border-white/10 z-10">
+            <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-white/10 flex items-center justify-between">
               <BolKhataLogo />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1 text-slate-500"
+                className="p-1 text-slate-500 dark:text-slate-300"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1728,17 +1946,26 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
             <nav className="flex-1 px-3 py-4 overflow-y-auto">
               {renderNavGroups(false, () => setMobileMenuOpen(false))}
             </nav>
-            <div className="p-3 border-t border-[#E2E8F0] space-y-2">
+            <div className="p-3 border-t border-[#E2E8F0] dark:border-white/10 space-y-2">
+              <PWAInstallButton variant="sidebar" />
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   onSwitchToBusiness();
                 }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#14243A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg"
+                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#14243A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-white/5 border border-[#E2E8F0] dark:border-white/10 rounded-lg cursor-pointer"
               >
                 <Building2 className="w-3.5 h-3.5 text-[#10B981]" />
                 <span>Switch to Business</span>
+              </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-red-700 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/10 rounded-lg cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>{t(lang, 'signOut')}</span>
               </button>
             </div>
           </div>
@@ -1747,31 +1974,44 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="no-print bg-white border-b border-[#E2E8F0] px-6 py-3 flex items-center justify-between gap-4">
+        <header className="no-print bg-white dark:bg-[#100D1B] border-b border-[#E2E8F0] dark:border-white/10 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg border border-[#E2E8F0] text-[#14243A]"
+              className="lg:hidden p-1.5 rounded-lg border border-[#E2E8F0] dark:border-white/15 text-[#14243A] dark:text-white"
               aria-label="Open menu"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="font-display font-bold text-[#14243A] truncate">
-                Individual Finance
+            <div className="hidden sm:flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/70 dark:border-white/10">
+              <span className="px-3 py-1 text-xs font-semibold rounded-lg bg-[#14243A] dark:bg-[#10B981] text-white dark:text-[#0B0914] whitespace-nowrap">
+                Squad &amp; Personal
               </span>
-              <span className="text-slate-300">/</span>
-              <span className="text-slate-600 font-medium truncate">
-                {t(
-                  lang,
-                  NAV_ITEMS.find((n) => n.id === activeSection)?.labelKey ?? 'personalOverview',
-                )}
-              </span>
+              <button
+                type="button"
+                onClick={onSwitchToBusiness}
+                className="px-3 py-1 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#14243A] dark:hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                Business OS
+              </button>
             </div>
+            <span className="sm:hidden font-display font-bold text-sm text-[#14243A] dark:text-white truncate">
+              Squad &amp; Personal
+            </span>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Light mode' : 'Obsidian dark mode'}
+              className="p-2 rounded-lg border border-[#E2E8F0] dark:border-white/15 text-[#14243A] dark:text-slate-200 hover:bg-[#F8FAFC] dark:hover:bg-white/10 cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -1780,20 +2020,29 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
                   settings: { ...data.settings, language: lang === 'en' ? 'ne' : 'en' },
                 })
               }
-              className="px-3 py-1.5 text-xs font-semibold border border-[#E2E8F0] rounded-lg text-[#14243A] hover:bg-[#F8FAFC] cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold border border-[#E2E8F0] dark:border-white/15 rounded-lg text-[#14243A] dark:text-slate-200 hover:bg-[#F8FAFC] dark:hover:bg-white/10 cursor-pointer"
             >
               {lang === 'en' ? 'नेपाली' : 'English'}
             </button>
+            <button
+              type="button"
+              onClick={() => setVoiceCallOpen(true)}
+              aria-label="Start Personal AI Voice Call"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#10B981] hover:bg-[#0EA572] text-white dark:text-[#0B0914] text-xs font-bold rounded-full transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <PhoneCall className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Voice Call</span>
+            </button>
             <div
               title={userEmail}
-              className="hidden sm:flex w-8 h-8 rounded-lg bg-[#14243A] text-white text-xs font-bold items-center justify-center shrink-0"
+              className="hidden sm:flex w-8 h-8 rounded-lg bg-[#14243A] dark:bg-indigo-600 text-white text-xs font-bold items-center justify-center shrink-0"
             >
               {userInitial}
             </div>
           </div>
         </header>
 
-        <main className="flex-1 p-6 max-w-6xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-6xl w-full mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeSection}
@@ -1807,28 +2056,83 @@ export const IndividualWorkspace: React.FC<IndividualWorkspaceProps> = ({
           </AnimatePresence>
         </main>
 
-        <footer className="no-print border-t border-[#E2E8F0] bg-white px-6 py-3 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+        <footer className="no-print hidden lg:flex border-t border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#100D1B] px-6 py-3 flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <FileText className="w-3.5 h-3.5" />
-            <span>BolaKhata · Individual Finance &amp; Friends Udharo</span>
+            <span>BolaKhata · Squad &amp; Personal Mode</span>
           </div>
           <div>
             Support Team:{' '}
-            <strong className="text-[#14243A] font-mono-tabular">9803800080</strong> · Founder:
+            <strong className="text-[#14243A] dark:text-white font-mono-tabular">9803800080</strong> · Founder:
             Riyaz Chalise
           </div>
         </footer>
       </div>
 
+      {/* Signature Floating 3-Item Mobile Bottom Dock with Center Voice Orb */}
+      <nav
+        aria-label="Mobile quick dock"
+        className="no-print lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 bg-white/95 dark:bg-[#131020]/95 backdrop-blur-md border border-slate-200 dark:border-white/15 rounded-full shadow-xl px-4 h-14 flex items-center gap-6"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveSection('overview')}
+          className={`flex flex-col items-center justify-center min-w-[48px] text-[10px] font-semibold cursor-pointer ${
+            activeSection === 'overview'
+              ? 'text-[#10B981]'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <LayoutDashboard className="w-5 h-5" />
+          <span>Home</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setVoiceCallOpen(true)}
+          aria-label="Tap to talk with Bola AI"
+          className="relative -mt-6 w-14 h-14 rounded-full bg-gradient-to-br from-[#10B981] to-indigo-500 text-white shadow-lg shadow-[#10B981]/30 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+        >
+          <Mic className="w-6 h-6" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('roast_cards')}
+          className={`flex flex-col items-center justify-center min-w-[48px] text-[10px] font-semibold cursor-pointer ${
+            activeSection === 'roast_cards'
+              ? 'text-[#10B981]'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <QrCode className="w-5 h-5" />
+          <span>Roast QR</span>
+        </button>
+      </nav>
+
+      <IndividualVoiceCallCopilot
+        open={voiceCallOpen}
+        onOpenChange={setVoiceCallOpen}
+        activeSection={activeSection}
+        currency={currency}
+        persona={persona}
+        onChangePersona={handleChangePersona}
+        friends={data.friends}
+        context={aiContext}
+        onApplyCommand={applyParsedCommand}
+        onNavigate={setActiveSection}
+      />
+
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 bg-[#14243A] text-white text-xs font-medium rounded-xl shadow-lg flex items-center gap-2"
+          className="fixed bottom-20 right-5 z-50 px-4 py-2.5 bg-[#14243A] dark:bg-[#10B981] text-white dark:text-[#0B0914] text-xs font-semibold rounded-xl shadow-lg flex items-center gap-2"
         >
-          <Check className="w-3.5 h-3.5 text-[#10B981]" />
+          <Check className="w-3.5 h-3.5 text-[#10B981] dark:text-[#0B0914]" />
           <span>{toast}</span>
         </div>
       )}
+    </div>
     </div>
   );
 };

@@ -1,14 +1,27 @@
 export type AppMode = 'business' | 'individual';
 
+export type IndividualTheme = 'light' | 'dark';
+
+export type BolaPersona = 'chill_dai' | 'smart_munim';
+
+export type RoastTone =
+  | 'polite_shopkeeper'
+  | 'funny_bro'
+  | 'savage_genz'
+  | 'gen_alpha_gaming';
+
 export type IndividualNavSection =
   | 'overview'
+  | 'ai_assistant'
   | 'udharo'
   | 'splits'
+  | 'roast_cards'
   | 'transactions'
   | 'wallets'
   | 'budgets'
   | 'goals'
   | 'bills'
+  | 'rewards'
   | 'reports'
   | 'settings';
 
@@ -21,6 +34,7 @@ export interface FriendContact {
   name: string;
   phone: string;
   relation: FriendRelation;
+  emojiAvatar?: string;
   note: string;
   lastReminderAt: string | null;
   createdAt: string;
@@ -52,6 +66,7 @@ export interface BillSplitParticipant {
   id: string; // 'me' or friendId
   name: string;
   shareMinor: number;
+  paid?: boolean;
 }
 
 export interface BillSplitRecord {
@@ -63,10 +78,13 @@ export interface BillSplitRecord {
   participants: BillSplitParticipant[];
   date: string;
   note: string;
+  publicSlug?: string | null;
   createdAt: string;
 }
 
 export type PersonalTxType = 'income' | 'expense';
+
+export type IncomeStreamTag = 'pocket_money' | 'side_hustle' | 'salary' | 'general';
 
 export interface PersonalTransaction {
   id: string;
@@ -77,6 +95,7 @@ export interface PersonalTransaction {
   date: string; // YYYY-MM-DD
   note: string;
   isRecurring: boolean;
+  stream?: IncomeStreamTag;
   createdAt: string;
 }
 
@@ -98,6 +117,7 @@ export interface SavingsGoal {
   targetMinor: number;
   savedMinor: number;
   targetDate: string; // YYYY-MM-DD or ''
+  emoji?: string;
   note: string;
   createdAt: string;
 }
@@ -118,6 +138,18 @@ export interface IndividualSettings {
   displayName: string;
   currency: string;
   language: 'en' | 'ne';
+  theme?: IndividualTheme;
+  persona?: BolaPersona;
+  qrImageDataUrl?: string;
+  paymentHandle?: string; // e.g., eSewa ID / Fonepay hint
+  monthlySafeBudgetMinor?: number;
+  streakCount?: number;
+  lastLogDate?: string;
+  xpPoints?: number;
+  referralCode?: string;
+  referredBy?: string;
+  bonusAiCredits?: number;
+  voiceLogsCount?: number;
 }
 
 export interface IndividualWorkspaceData {
@@ -133,18 +165,35 @@ export interface IndividualWorkspaceData {
   bills: RecurringBill[];
 }
 
+export interface RoastTemplate {
+  id: string;
+  tone: RoastTone;
+  title: string;
+  nepaliCopy: string;
+  englishCopy: string;
+  bgStart: string;
+  bgEnd: string;
+  accent: string;
+  badgeText: string;
+}
+
 export interface ParsedPersonalCommand {
-  kind: 'udharo' | 'tx';
+  kind: 'udharo' | 'tx' | 'split';
   rawText: string;
   summary: string;
   amountMinor: number;
   date: string;
   method: PaymentMethod;
   note: string;
+  targetMode?: 'personal' | 'business_note';
   // For udharo:
   friendName?: string;
   udharoType?: UdharoType;
   // For personal income/expense:
   txType?: PersonalTxType;
   category?: string;
+  // For voice bill split:
+  splitTitle?: string;
+  participantNames?: string[];
+  includesMe?: boolean;
 }
